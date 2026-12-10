@@ -45,8 +45,8 @@ label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mute
 .meter{height:12px;border-radius:6px;background:#2A2A2A;overflow:hidden}.meter>div{height:100%;background:var(--accent);width:0}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid #3A3A3A;font-size:13px;color:var(--mute)}
 .dot{width:8px;height:8px;border-radius:4px;background:#666}.dot.on{background:var(--good)}
-nav{position:fixed;left:0;right:0;bottom:0;background:#101010;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{border:0;border-radius:0;min-height:62px;font-size:13px;color:var(--mute);font-weight:600}
+nav{position:fixed;left:0;right:0;bottom:0;background:#101010;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;border-radius:0;min-height:62px;font-size:12px;padding:0 2px;color:var(--mute);font-weight:600}
 nav button.on{color:var(--accent)}
 .hidden{display:none!important}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -90,12 +90,14 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
         </div>
         <datalist id="exList"></datalist>
         <div id="planNote" class="mute hidden"></div>
+        <div id="setupDemo" class="hidden" style="background:#161616;border-radius:12px;padding:10px"><div id="setupAnim"></div><div id="setupCues"></div></div>
         <div id="knobCheck" class="coach hidden"></div>
         <button id="btnStartSet" class="primary" disabled>Start set</button>
       </div>
 
       <div id="liveCard" class="hidden" style="display:flex;flex-direction:column;gap:12px">
         <div id="coachLine" class="coach">Pull when ready.</div>
+        <div id="liveDemo" class="card hidden" style="flex-direction:row;align-items:center;gap:10px;padding:8px 12px"><div id="liveAnim" style="width:130px;flex:none"></div><div id="liveCue" class="mute" style="font-size:14px"></div></div>
         <div class="card" style="align-items:center">
           <span class="k">Reps</span>
           <div class="huge"><span id="lReps">0</span><span id="lRepsT" style="font-size:36px;color:#6B6B6B"></span></div>
@@ -143,6 +145,16 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
         <span id="sessInfo" class="mute"></span>
         <button id="btnEndSession" class="small hidden">End session</button>
       </div>
+    </div>
+  </section>
+
+  <!-- ===== WORKOUTS ===== -->
+  <section id="v-workouts" class="view hidden">
+    <div class="wrap" style="padding:0">
+      <div id="woFilters" class="grid3"><button data-f="all" class="primary">All</button><button data-f="office">Office</button><button data-f="hotel">Hotel</button></div>
+      <div id="woList" style="display:flex;flex-direction:column;gap:14px"></div>
+      <div id="woDetail" class="hidden" style="display:flex;flex-direction:column;gap:14px"></div>
+      <div id="woLib" style="display:flex;flex-direction:column;gap:14px"></div>
     </div>
   </section>
 
@@ -230,6 +242,7 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
 
 <nav>
   <button data-v="train" class="on">Train</button>
+  <button data-v="workouts">Workouts</button>
   <button data-v="summary">Session</button>
   <button data-v="plan">Plan</button>
   <button data-v="history">History</button>
@@ -383,7 +396,7 @@ function planToSets(p) {
   return out;
 }
 
-function prettyEx(e) { return String(e || 'set').replace(/_/g, ' '); }
+function prettyEx(e) { const k = String(e || '').toLowerCase(); return (typeof EXERCISES !== 'undefined' && EXERCISES[k]) ? EXERCISES[k].name : String(e || 'set').replace(/_/g, ' '); }
 
 function buildBrief(sess, trendLine) {
   const byEx = {};
@@ -434,7 +447,119 @@ Reply with ONE json code block and nothing after it, in this format:
   ]
 }
 Rules: every block needs exercise, sets, knob_lb, and target with reps and/or speed_m_s [min, max]. stop_at_speed_loss is a fraction (0.25 = stop when a rep is 25% slower than the set's first reps). rest_s is between sets; pause_s (optional) is the timed pause between reps. Use snake_case exercise names and reuse names from my history so trends line up.
+Exercise names the app has form animations for (use these exact names when they fit): seated_row, face_pull, lat_pulldown, chest_press, squat, rdl, overhead_press, bent_over_row, curl, triceps_pushdown, pallof_press, woodchop, split_squat, glute_kickback. Mounting: foot plate on the floor, door anchor (low, mid, high), ankle strap, bar or single handle. I often train in an office or a hotel room with only a door and the foot plate.
 My recent sessions follow.`;
+
+// ---------- Exercise + workout library (part of CORE) ----------
+// Poses are side views, facing right. Angles in degrees.
+//  torso: lean from vertical (+ = forward).  ua/fa: upper arm / forearm, measured from straight down (+ = forward, 180 = overhead).
+//  th/sh: thigh (hip->knee) / shin (knee->ankle), measured from straight down (+ = forward).  th2/sh2: second leg.
+//  root 'foot' = ankle fixed at (x,y); root 'hip' = hip fixed at (x,y).
+const ANCH = { floor: 'Foot plate under your feet', door_mid: 'Door anchor at chest height', door_high: 'Door anchor above head height', door_low: 'Door anchor at ankle height', door_behind: 'Door anchor at chest height, behind you', side: 'Door anchor at chest height, to your side' };
+const EXERCISES = {
+  seated_row: { name: 'Seated row', where: 'office hotel', anchor: 'door_mid', ap: [196, 84], attach: 'bar or handle', chair: true, root: 'hip', at: [74, 118],
+    A: { torso: 14, ua: 82, fa: 84, th: 90, sh: 8 }, B: { torso: -4, ua: -32, fa: 80, th: 90, sh: 8 },
+    cues: ['Sit tall, feet flat, chest up', 'Drive elbows back past your ribs, squeeze shoulder blades', 'Let the cable back in slowly — don’t slump forward'] },
+  face_pull: { name: 'Face pull', where: 'office hotel', anchor: 'door_high', ap: [196, 42], attach: 'bar or handle', root: 'foot', at: [84, 172],
+    A: { torso: 4, ua: 112, fa: 112, th: 2, sh: -2 }, B: { torso: -2, ua: -88, fa: 150, th: 2, sh: -2 },
+    cues: ['Pull toward your forehead with elbows high and wide', 'Finish with hands by your ears, thumbs back', 'Great posture reset after desk time'] },
+  lat_pulldown: { name: 'Kneeling lat pulldown', where: 'office hotel', anchor: 'door_high', ap: [168, 8], attach: 'bar', root: 'hip', at: [90, 136],
+    A: { torso: 6, ua: 166, fa: 166, th: 0, sh: -90 }, B: { torso: -10, ua: 18, fa: 160, th: 0, sh: -90 },
+    cues: ['Kneel facing the door, arms reaching up to the anchor', 'Pull elbows down to your sides, chest up', 'Don’t yank with your lower back'] },
+  chest_press: { name: 'Standing chest press', where: 'office hotel', anchor: 'door_behind', ap: [8, 78], attach: 'handle (one arm) or bar', root: 'foot', at: [112, 172],
+    A: { torso: 12, ua: -68, fa: 82, th: 8, sh: -4, th2: -22, sh2: -28 }, B: { torso: 14, ua: 86, fa: 88, th: 8, sh: -4, th2: -22, sh2: -28 },
+    cues: ['Staggered stance, facing away from the door', 'Press straight out from your chest until arms are long', 'Brace your core so the cable doesn’t pull you back'] },
+  squat: { name: 'Squat', where: 'office hotel', anchor: 'floor', ap: [100, 176], attach: 'bar at shoulders', root: 'foot', at: [100, 172], hand: 'shoulder',
+    A: { torso: 36, ua: 22, fa: 168, th: 72, sh: -26 }, B: { torso: 2, ua: 22, fa: 168, th: 0, sh: 0 },
+    cues: ['Stand on the foot plate, bar at your shoulders', 'Drive up through your whole foot, knees over toes', 'The Air resists on the way up — sit back down under control'] },
+  rdl: { name: 'Romanian deadlift', where: 'office hotel', anchor: 'floor', ap: [100, 176], attach: 'bar', root: 'foot', at: [100, 172],
+    A: { torso: 76, ua: 0, fa: 0, th: 16, sh: -6 }, B: { torso: 2, ua: 2, fa: 2, th: 0, sh: 0 },
+    cues: ['Soft knees, hinge at the hips, flat back', 'Stand up by squeezing glutes and pushing hips forward', 'Keep the bar close to your legs'] },
+  overhead_press: { name: 'Overhead press', where: 'office hotel', anchor: 'floor', ap: [100, 176], attach: 'bar', root: 'foot', at: [100, 172],
+    A: { torso: 0, ua: 22, fa: 168, th: 0, sh: 0 }, B: { torso: -2, ua: 176, fa: 178, th: 0, sh: 0 },
+    cues: ['Start with the bar at your shoulders', 'Press straight up, finish with biceps by your ears', 'Ribs down — don’t arch your lower back'] },
+  bent_over_row: { name: 'Bent-over row', where: 'hotel office', anchor: 'floor', ap: [104, 176], attach: 'bar', root: 'foot', at: [100, 172],
+    A: { torso: 66, ua: 0, fa: 0, th: 22, sh: -10 }, B: { torso: 66, ua: -46, fa: 12, th: 22, sh: -10 },
+    cues: ['Hinge forward ~60°, flat back, soft knees', 'Row the bar to your belly button, elbows back', 'Hold the hinge — only the arms move'] },
+  curl: { name: 'Biceps curl', where: 'office hotel', anchor: 'floor', ap: [104, 176], attach: 'bar or handle', root: 'foot', at: [100, 172],
+    A: { torso: 0, ua: 4, fa: 4, th: 0, sh: 0 }, B: { torso: 0, ua: 10, fa: 152, th: 0, sh: 0 },
+    cues: ['Elbows pinned to your sides', 'Curl up fully, then lower slowly', 'No swinging from the hips'] },
+  triceps_pushdown: { name: 'Triceps pushdown', where: 'office hotel', anchor: 'door_high', ap: [150, 6], attach: 'bar or handle', root: 'foot', at: [96, 172],
+    A: { torso: 10, ua: 8, fa: 150, th: 4, sh: -2 }, B: { torso: 10, ua: 6, fa: 4, th: 4, sh: -2 },
+    cues: ['Face the door, elbows tucked at your sides', 'Push down until arms are straight', 'Only the forearms move'] },
+  pallof_press: { name: 'Pallof press', where: 'office hotel', anchor: 'side', ap: [100, 84], side: true, attach: 'handle', root: 'foot', at: [96, 172],
+    A: { torso: 0, ua: -64, fa: 84, th: 4, sh: -4 }, B: { torso: 0, ua: 88, fa: 88, th: 4, sh: -4 },
+    cues: ['Stand side-on to the door, handle at your chest', 'Press straight out and resist the twist', 'Do both sides — core anti-rotation'] },
+  woodchop: { name: 'High-to-low woodchop', where: 'hotel office', anchor: 'door_high', ap: [196, 20], attach: 'handle', root: 'foot', at: [96, 172],
+    A: { torso: -6, ua: 150, fa: 150, th: 2, sh: -2 }, B: { torso: 18, ua: -22, fa: -22, th: 24, sh: -14 },
+    cues: ['Start with arms long toward the high anchor', 'Rotate through hips and chest down to the opposite knee', 'Power from the hips, arms stay long'] },
+  split_squat: { name: 'Split squat', where: 'hotel office', anchor: 'floor', ap: [118, 176], attach: 'bar at shoulders', root: 'foot', at: [118, 172],
+    A: { torso: 6, ua: 22, fa: 168, th: 84, sh: -10, th2: -6, sh2: -82 }, B: { torso: 2, ua: 22, fa: 168, th: 16, sh: -6, th2: -24, sh2: -34 },
+    cues: ['Front foot on the plate, back foot a stride behind', 'Drive up through the front heel', 'Torso tall, back knee drops straight down'] },
+  glute_kickback: { name: 'Glute kickback', where: 'hotel office', anchor: 'door_low', ap: [196, 170], attach: 'ankle strap', root: 'foot', at: [88, 172], leg: true,
+    A: { torso: 32, ua: 72, fa: 72, th: 0, sh: 0, th2: 8, sh2: 2 }, B: { torso: 32, ua: 72, fa: 72, th: 0, sh: 0, th2: -44, sh2: -48 },
+    cues: ['Ankle strap on, face the door, hold a chair or wall', 'Kick straight back, squeeze the glute at the top', 'Don’t arch your lower back'] },
+};
+
+const WORKOUTS = [
+  { schema: 'rep-ledger.plan/v1', id: 'office_reset', where: 'office', minutes: 12, name: 'Desk reset', why: 'Undo the hunch: upper back, posture and core between meetings. Light and quick — no sweat.', equipment: 'Door anchor (mid + high), foot plate',
+    blocks: [
+      { exercise: 'face_pull', sets: 3, knob_lb: 15, target: { reps: 12 }, rest_s: 45, pause_s: 1.5 },
+      { exercise: 'seated_row', sets: 3, knob_lb: 25, target: { reps: 10, speed_m_s: [0.6, 0.9] }, rest_s: 45 },
+      { exercise: 'pallof_press', sets: 2, knob_lb: 15, side: 'each', target: { reps: 10 }, rest_s: 30 },
+      { exercise: 'rdl', sets: 2, knob_lb: 30, target: { reps: 10 }, rest_s: 45 } ] },
+  { schema: 'rep-ledger.plan/v1', id: 'office_strength', where: 'office', minutes: 25, name: 'Lunch-break strength', why: 'Full body in 25 minutes using a door and the foot plate. Stops each set when speed fades so you leave fresh for the afternoon.', equipment: 'Door anchor (mid + behind), foot plate',
+    blocks: [
+      { exercise: 'squat', sets: 3, knob_lb: 40, target: { reps: 8, speed_m_s: [0.5, 0.75] }, stop_at_speed_loss: 0.25, rest_s: 75 },
+      { exercise: 'seated_row', sets: 3, knob_lb: 40, target: { reps: 8, speed_m_s: [0.5, 0.75] }, stop_at_speed_loss: 0.25, rest_s: 60 },
+      { exercise: 'chest_press', sets: 3, knob_lb: 25, side: 'each', target: { reps: 8 }, rest_s: 60 },
+      { exercise: 'rdl', sets: 3, knob_lb: 50, target: { reps: 8 }, rest_s: 60 },
+      { exercise: 'pallof_press', sets: 2, knob_lb: 20, side: 'each', target: { reps: 10 }, rest_s: 30 } ] },
+  { schema: 'rep-ledger.plan/v1', id: 'hotel_full', where: 'hotel', minutes: 30, name: 'Hotel full body', why: 'Everything a gym session covers, from a hotel door and the foot plate. Speed targets keep the effort honest when you’re jet-lagged.', equipment: 'Door anchor (high), foot plate',
+    blocks: [
+      { exercise: 'squat', sets: 4, knob_lb: 40, target: { reps: 8, speed_m_s: [0.5, 0.75] }, stop_at_speed_loss: 0.25, rest_s: 75 },
+      { exercise: 'overhead_press', sets: 3, knob_lb: 25, target: { reps: 8 }, rest_s: 60 },
+      { exercise: 'bent_over_row', sets: 3, knob_lb: 35, target: { reps: 10, speed_m_s: [0.5, 0.8] }, rest_s: 60 },
+      { exercise: 'split_squat', sets: 3, knob_lb: 25, side: 'each', target: { reps: 8 }, rest_s: 45 },
+      { exercise: 'lat_pulldown', sets: 3, knob_lb: 35, target: { reps: 10 }, rest_s: 60 },
+      { exercise: 'woodchop', sets: 2, knob_lb: 20, side: 'each', target: { reps: 10 }, rest_s: 30 } ] },
+  { schema: 'rep-ledger.plan/v1', id: 'hotel_speed', where: 'hotel', minutes: 20, name: 'Hotel speed day', why: 'Short, fast, low fatigue: lighter knob, every rep as fast as possible, sets end the moment speed drops. Good the morning after a flight.', equipment: 'Door anchor (behind + high), foot plate',
+    blocks: [
+      { exercise: 'squat', sets: 5, knob_lb: 30, target: { reps: 4, speed_m_s: [0.9, 1.3] }, stop_at_speed_loss: 0.15, rest_s: 60 },
+      { exercise: 'chest_press', sets: 4, knob_lb: 20, side: 'each', target: { reps: 5, speed_m_s: [0.8, 1.2] }, stop_at_speed_loss: 0.15, rest_s: 45 },
+      { exercise: 'bent_over_row', sets: 4, knob_lb: 25, target: { reps: 5, speed_m_s: [0.8, 1.2] }, stop_at_speed_loss: 0.15, rest_s: 45 },
+      { exercise: 'woodchop', sets: 3, knob_lb: 15, side: 'each', target: { reps: 6, speed_m_s: [1.0, 1.5] }, rest_s: 30 } ] },
+  { schema: 'rep-ledger.plan/v1', id: 'hotel_pump', where: 'hotel', minutes: 15, name: 'Arms + glutes pump', why: 'Quick accessory work for a night in the room. Higher reps, short rests.', equipment: 'Door anchor (high + low), foot plate, ankle strap',
+    blocks: [
+      { exercise: 'curl', sets: 3, knob_lb: 20, target: { reps: 12 }, rest_s: 40 },
+      { exercise: 'triceps_pushdown', sets: 3, knob_lb: 20, target: { reps: 12 }, rest_s: 40 },
+      { exercise: 'face_pull', sets: 3, knob_lb: 15, target: { reps: 15 }, rest_s: 40 },
+      { exercise: 'glute_kickback', sets: 2, knob_lb: 10, side: 'each', target: { reps: 12 }, rest_s: 30 } ] },
+];
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const rad = d => d * Math.PI / 180;
+// Solve joint positions for a pose. Returns points in a 200x200 box.
+function solvePose(ex, p) {
+  const L = { torso: 48, neck: 9, ua: 24, fa: 22, th: 30, sh: 30 };
+  const down = (o, len, ang) => [o[0] + len * Math.sin(rad(ang)), o[1] + len * Math.cos(rad(ang))];
+  let hip, knee, ankle;
+  if (ex.root === 'foot') {
+    ankle = ex.at.slice();
+    knee = [ankle[0] - L.sh * Math.sin(rad(p.sh)), ankle[1] - L.sh * Math.cos(rad(p.sh))];
+    hip = [knee[0] - L.th * Math.sin(rad(p.th)), knee[1] - L.th * Math.cos(rad(p.th))];
+  } else {
+    hip = ex.at.slice(); knee = down(hip, L.th, p.th); ankle = down(knee, L.sh, p.sh);
+  }
+  const sh = [hip[0] + L.torso * Math.sin(rad(p.torso)), hip[1] - L.torso * Math.cos(rad(p.torso))];
+  const head = [sh[0] + (L.neck + 8) * Math.sin(rad(p.torso)), sh[1] - (L.neck + 8) * Math.cos(rad(p.torso))];
+  const elbow = down(sh, L.ua, p.ua), hand = down(elbow, L.fa, p.fa);
+  let knee2 = null, ankle2 = null;
+  if (p.th2 != null) { knee2 = down(hip, L.th, p.th2); ankle2 = down(knee2, L.sh, p.sh2); }
+  return { hip, knee, ankle, sh, head, elbow, hand, knee2, ankle2 };
+}
+function blendPose(a, b, t) { const o = {}; for (const k in a) o[k] = lerp(a[k], b[k] ?? a[k], t); return o; }
+
 // CORE-END
 
 /* ================= APP ================= */
@@ -474,6 +599,7 @@ function show(v) {
   $('v-' + v).classList.remove('hidden');
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'history') renderHistory();
+  if (v === 'workouts') renderWorkouts();
   if (v === 'summary') renderSummary();
   if (v === 'settings') fillSettings();
 }
@@ -558,10 +684,11 @@ function refreshSetup() {
   } else { $('setTitle').textContent = 'Free set'; $('planPos').textContent = plan ? `${plan.name} · finished` : ''; }
   refreshKnobCheck();
   $('btnStartSet').disabled = !connected;
-  const ex = [...new Set(sessions.flatMap(s => s.sets.map(x => x.exercise)))];
+  const ex = [...new Set([...Object.keys(EXERCISES), ...sessions.flatMap(s => s.sets.map(x => x.exercise))])];
   $('exList').innerHTML = ex.map(e => `<option value="${prettyEx(e)}">`).join('');
   $('sessInfo').textContent = session ? `Session: ${session.sets.length} sets, ${session.sets.reduce((a, s) => a + s.reps.length, 0)} reps` : '';
   $('btnEndSession').classList.toggle('hidden', !session || mode !== 'setup');
+  if (typeof showSetupDemo === 'function') showSetupDemo();
 }
 function refreshKnobCheck() {
   const p = nextPlannedSet(), el = $('knobCheck');
@@ -575,7 +702,8 @@ function startSet() {
   const p = nextPlannedSet();
   if (p) curSet = { exercise: p.exercise, set: p.set, side: p.side, knob: curLbs ?? p.knob, plannedKnob: p.knob, target: p.target, rest: p.rest, pause: p.pause, note: p.note, reps: [] };
   else {
-    const ex = ($('fExercise').value.trim() || 'free set').toLowerCase().replace(/\s+/g, '_');
+    const typed = $('fExercise').value.trim(); const hit = findEx(typed) || Object.entries(EXERCISES).find(([k, e]) => e.name.toLowerCase() === typed.toLowerCase());
+    const ex = hit ? hit[0] : (typed || 'free set').toLowerCase().replace(/\s+/g, '_');
     const num = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v; };
     const done = session ? session.sets.filter(s => s.exercise === ex).length : 0;
     curSet = { exercise: ex, set: done + 1, knob: curLbs, target: { reps: num('fReps'), lo: num('fLo'), hi: num('fHi'), stop: num('fStop') ? num('fStop') / 100 : null }, rest: num('fRest') ?? 90, pause: null, reps: [] };
@@ -592,6 +720,7 @@ function startSet() {
   setCoach('good', 'Pull when ready.'); renderBars('lBars', [], curSet.target);
   $('lPauseTxt').textContent = ''; $('lPauseBar').style.width = '0';
   beep(660); say('Go', true);
+  showLiveDemo(curSet.exercise);
   refreshSetup();
 }
 function onRep(r) {
@@ -817,6 +946,123 @@ $('btnSaveSettings').onclick = () => {
 };
 $('btnRawToggle').onclick = () => { raw = raw ? null : ['t_sec,channel,hex']; $('btnRawToggle').textContent = raw ? 'Stop raw log' : 'Start raw log'; toast(raw ? 'Recording packets' : 'Stopped'); };
 $('btnRawSave').onclick = () => { if (!raw || raw.length < 2) return toast('Start the raw log and move the cable first'); shareFiles([[`raw-${Date.now()}.csv`, raw.join('\n'), 'text/csv']], 'Raw Bluetooth log'); };
+
+
+/* ---- form animations ---- */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const animators = new Set();
+function exKey(name) { return String(name || '').toLowerCase().trim().replace(/[\s-]+/g, '_'); }
+function findEx(name) { const k = exKey(name); return EXERCISES[k] ? [k, EXERCISES[k]] : null; }
+function mkAnim(container, key, opts = {}) {
+  const ex = EXERCISES[key]; if (!ex) return null;
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 200 190'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `${ex.name}: form demonstration`);
+  svg.style.width = '100%'; svg.style.height = opts.h || '200px'; svg.style.display = 'block';
+  const el = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.appendChild(e); return e; };
+  el('line', { x1: 0, y1: 176, x2: 200, y2: 176, stroke: '#333', 'stroke-width': 2 });
+  if (ex.anchor.startsWith('door') && !ex.side) el('rect', { x: ex.ap[0] < 100 ? 0 : 194, y: 8, width: 6, height: 168, fill: '#2A2A2A' });
+  if (ex.chair) { el('path', { d: `M${ex.at[0] - 16} ${ex.at[1] + 4} h34 M${ex.at[0] - 14} ${ex.at[1] + 4} v54 M${ex.at[0] + 16} ${ex.at[1] + 4} v54 M${ex.at[0] - 16} ${ex.at[1] + 4} v-40`, stroke: '#444', 'stroke-width': 4, fill: 'none', 'stroke-linecap': 'round' }); }
+  el('rect', { x: ex.ap[0] - 7, y: ex.ap[1] - 5, width: 14, height: 10, rx: 3, fill: '#FF7A2E' });
+  const cable = el('line', { stroke: '#FF7A2E', 'stroke-width': 1.6, 'stroke-dasharray': ex.side ? '3 3' : '0' });
+  const leg2 = el('polyline', { fill: 'none', stroke: '#777', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  const body = el('polyline', { fill: 'none', stroke: '#E6E6E6', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  const arm = el('polyline', { fill: 'none', stroke: '#E6E6E6', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  const head = el('circle', { r: 9, fill: '#E6E6E6' });
+  const grip = el('circle', { r: 3.5, fill: '#FF7A2E' });
+  const label = el('text', { x: 6, y: 18, fill: '#B5B5B5', 'font-size': 11, 'font-family': 'system-ui, sans-serif' });
+  if (ex.side) el('text', { x: 6, y: 186, fill: '#8A8A8A', 'font-size': 9, 'font-family': 'system-ui, sans-serif' }).textContent = 'anchor is beside you';
+  container.innerHTML = ''; container.appendChild(svg);
+  const a = { svg, ex, t0: performance.now(), draw(now) {
+    // cycle: pull 1.0s, hold .25s, return 1.5s, rest .45s
+    const T = (now - this.t0) / 1000 % 3.2;
+    let t, phase;
+    if (T < 1.0) { t = T / 1.0; phase = 'Pull'; } else if (T < 1.25) { t = 1; phase = 'Squeeze'; } else if (T < 2.75) { t = 1 - (T - 1.25) / 1.5; phase = 'Control the return'; } else { t = 0; phase = 'Reset'; }
+    const e = 0.5 - 0.5 * Math.cos(Math.PI * t);
+    const P = solvePose(ex, blendPose(ex.A, ex.B, e));
+    const pt = q => q.map(v => v.toFixed(1)).join(',');
+    body.setAttribute('points', [P.ankle, P.knee, P.hip, P.sh].map(pt).join(' '));
+    arm.setAttribute('points', [P.sh, P.elbow, P.hand].map(pt).join(' '));
+    leg2.setAttribute('points', P.knee2 ? [P.hip, P.knee2, P.ankle2].map(pt).join(' ') : '');
+    head.setAttribute('cx', P.head[0]); head.setAttribute('cy', P.head[1]);
+    const end = ex.leg ? P.ankle2 : P.hand;
+    grip.setAttribute('cx', end[0]); grip.setAttribute('cy', end[1]);
+    cable.setAttribute('x1', ex.side ? 100 : ex.ap[0]); cable.setAttribute('y1', ex.ap[1]); cable.setAttribute('x2', end[0]); cable.setAttribute('y2', end[1]);
+    if (ex.side) { cable.setAttribute('x1', 8); }
+    label.textContent = phase;
+  } };
+  animators.add(a); a.draw(performance.now());
+  return a;
+}
+(function loop(now) { animators.forEach(a => { if (!a.svg.isConnected) animators.delete(a); else if (a.svg.getBoundingClientRect().width) a.draw(now); }); requestAnimationFrame(loop); })(performance.now());
+
+function exCardHTML(key, b) {
+  const ex = EXERCISES[key];
+  const bits = [];
+  if (b) { bits.push(`${b.sets} × ${b.target.reps || 'to speed loss'}${b.side ? ' each side' : ''}`); if (b.target.speed_m_s) bits.push(`${b.target.speed_m_s.join('–')} m/s`); bits.push(`${b.knob_lb} lb`); bits.push(`rest ${b.rest_s}s`); }
+  return `<div class="card" style="gap:8px"><div class="row" style="justify-content:space-between"><b>${ex.name}</b><span class="mute" style="font-size:13px">${bits.join(' · ')}</span></div>
+    <div class="anim" data-ex="${key}"></div>
+    <div class="mute" style="font-size:13px">${ANCH[ex.anchor]} · ${ex.attach}</div>
+    <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.45">${ex.cues.map(c => `<li>${c}</li>`).join('')}</ul></div>`;
+}
+function mountAnims(root) { root.querySelectorAll('.anim[data-ex]').forEach(d => mkAnim(d, d.dataset.ex, { h: d.dataset.h || '190px' })); }
+
+/* ---- workouts view ---- */
+let woFilter = 'all';
+function renderWorkouts() {
+  const list = WORKOUTS.filter(w => woFilter === 'all' || w.where === woFilter);
+  $('woFilters').querySelectorAll('button').forEach(b => b.classList.toggle('primary', b.dataset.f === woFilter));
+  $('woList').innerHTML = list.map(w => `<div class="card">
+      <div class="row" style="justify-content:space-between"><h2>${w.name}</h2><span class="pill">${w.where} · ${w.minutes} min</span></div>
+      <span class="mute" style="font-size:14px">${w.why}</span>
+      <span class="mute" style="font-size:13px">Needs: ${w.equipment}</span>
+      <div class="row" style="gap:6px">${w.blocks.map(b => `<span class="pill">${EXERCISES[b.exercise].name}</span>`).join('')}</div>
+      <div class="grid2"><button data-open="${w.id}">See exercises</button><button class="primary" data-start="${w.id}">Start workout</button></div></div>`).join('');
+  $('woList').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openWorkout(b.dataset.open));
+  $('woList').querySelectorAll('[data-start]').forEach(b => b.onclick = () => startWorkout(b.dataset.start));
+  $('woDetail').classList.add('hidden'); $('woList').classList.remove('hidden'); $('woLib').classList.remove('hidden');
+  $('woLib').innerHTML = `<h2 style="margin:6px 0">All exercises</h2>` + Object.keys(EXERCISES).map(k => exCardHTML(k)).join('');
+  mountAnims($('woLib'));
+}
+function openWorkout(id) {
+  const w = WORKOUTS.find(x => x.id === id);
+  $('woList').classList.add('hidden'); $('woLib').classList.add('hidden'); $('woDetail').classList.remove('hidden');
+  $('woDetail').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2>${w.name}</h2><span class="pill">${w.minutes} min</span></div><span class="mute">${w.why}</span>
+    <div class="coach warn" style="font-size:14px">Knob settings are starting points. Adjust so rep 1 lands in the speed zone — the app records what you actually used.</div>
+    ${w.equipment.includes('Door') ? `<div class="mute" style="font-size:13px">Door anchor safety: use a solid door that opens away from you, so pulling closes it into the frame. Lock it.</div>` : ''}
+    <div class="grid2"><button id="woBack">Back</button><button class="primary" id="woGo">Start workout</button></div></div>` +
+    w.blocks.map(b => exCardHTML(b.exercise, b)).join('');
+  mountAnims($('woDetail'));
+  $('woBack').onclick = renderWorkouts; $('woGo').onclick = () => startWorkout(id);
+  window.scrollTo(0, 0);
+}
+function startWorkout(id) {
+  const w = WORKOUTS.find(x => x.id === id);
+  if (mode !== 'setup') return toast('Finish your current set first');
+  plan = { name: w.name, why: w.why, sets: planToSets(w), idx: 0, raw: w }; save(LS.plan, plan);
+  refreshSetup(); show('train'); toast(`${w.name} loaded — ${plan.sets.length} sets`);
+}
+document.querySelectorAll('#woFilters button').forEach(b => b.onclick = () => { woFilter = b.dataset.f; renderWorkouts(); });
+
+/* ---- demos during training ---- */
+let setupAnimKey = null, liveAnimKey = null;
+function showSetupDemo() {
+  const p = nextPlannedSet();
+  const name = p ? p.exercise : ($('fExercise').value || '');
+  const hit = findEx(name), box = $('setupDemo');
+  if (!hit) { box.classList.add('hidden'); setupAnimKey = null; return; }
+  box.classList.remove('hidden');
+  if (setupAnimKey !== hit[0]) { setupAnimKey = hit[0]; mkAnim($('setupAnim'), hit[0], { h: '170px' }); }
+  $('setupCues').innerHTML = `<div class="mute" style="font-size:13px">${ANCH[hit[1].anchor]} · ${hit[1].attach}</div><ul style="margin:4px 0 0;padding-left:18px;font-size:14px;line-height:1.45">${hit[1].cues.map(c => `<li>${c}</li>`).join('')}</ul>`;
+}
+function showLiveDemo(name) {
+  const hit = findEx(name), box = $('liveDemo');
+  if (!hit) { box.classList.add('hidden'); liveAnimKey = null; return; }
+  box.classList.remove('hidden');
+  if (liveAnimKey !== hit[0]) { liveAnimKey = hit[0]; mkAnim($('liveAnim'), hit[0], { h: '130px' }); }
+  $('liveCue').textContent = hit[1].cues[1];
+}
+$('fExercise').addEventListener('input', showSetupDemo);
 
 /* ---- boot ---- */
 if (session && session.sets.length) toast('Resumed your unfinished session');
