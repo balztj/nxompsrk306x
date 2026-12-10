@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<title>Rep Ledger</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--bg:#141414;--card:#1E1E1E;--card2:#262626;--line:#2E2E2E;--text:#F2F2F2;--mute:#B5B5B5;--accent:#FF7A2E;--good:#8FD9A8;--warn:#F2C94C;--bad:#F2994A;--blue:#4FB3D9}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+h1,h2,h3{margin:0;font-weight:700}
+h1{font-size:24px}h2{font-size:19px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:48px;border-radius:12px;border:1px solid #3A3A3A;background:transparent;padding:0 16px;font-weight:600;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#141414;font-weight:700}
+button.small{min-height:40px;padding:0 12px;font-size:14px}
+button:disabled{opacity:.4}
+input,select,textarea{background:#111;border:1px solid #3A3A3A;border-radius:10px;padding:10px 12px;width:100%}
+textarea{min-height:180px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mute)}
+.wrap{max-width:720px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.k{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em}
+.big{font-size:44px;font-weight:800;line-height:1}
+.huge{font-size:96px;font-weight:800;line-height:.9;color:var(--accent)}
+.mute{color:var(--mute)}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.stat{background:var(--card);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.stat .v{font-size:26px;font-weight:800}
+.coach{padding:12px 14px;border-radius:12px;background:#1F2A22;border:1px solid #2E4A38;color:#DFF5E6;font-weight:600;font-size:16px}
+.coach.warn{background:#2C2614;border-color:#5A4A1E;color:#FBEBC0}
+.coach.bad{background:#2E1E14;border-color:#6A3A1E;color:#FFE0CC}
+.bars{position:relative;height:150px;display:flex;align-items:stretch;gap:6px;border-bottom:1px solid #333}
+.bars .band{position:absolute;left:0;right:0;background:rgba(79,179,217,.16);border-top:1px dashed var(--blue);border-bottom:1px dashed var(--blue)}
+.bars .b{flex:1;max-width:72px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;position:relative;min-width:0}
+.bars .b i{display:block;width:100%;border-radius:5px 5px 0 0;background:#5A5A5A}
+.bars .b span{font-size:10px;color:var(--mute)}
+.meter{height:12px;border-radius:6px;background:#2A2A2A;overflow:hidden}.meter>div{height:100%;background:var(--accent);width:0}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid #3A3A3A;font-size:13px;color:var(--mute)}
+.dot{width:8px;height:8px;border-radius:4px;background:#666}.dot.on{background:var(--good)}
+nav{position:fixed;left:0;right:0;bottom:0;background:#101010;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;border-radius:0;min-height:62px;font-size:13px;color:var(--mute);font-weight:600}
+nav button.on{color:var(--accent)}
+.hidden{display:none!important}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:500}
+pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px;max-height:260px;overflow:auto}
+.ring{position:relative;width:220px;height:220px;margin:0 auto}
+.ring svg{transform:rotate(-90deg)}
+.ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#333;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" style="justify-content:space-between">
+    <h1>Rep Ledger</h1>
+    <span class="pill"><span id="connDot" class="dot"></span><span id="connText">Not connected</span></span>
+  </div>
+
+  <!-- ===== TRAIN ===== -->
+  <section id="v-train" class="view">
+    <div class="wrap" style="padding:0">
+      <div id="connectCard" class="card">
+        <h2>Connect your MAXPRO Air</h2>
+        <span class="mute">Close the MAXPRO app first — the Air takes one connection at a time. Turn the Air on and pull the cable once to wake it.</span>
+        <button id="btnConnect" class="primary">Connect</button>
+        <span id="btSupport" class="mute" style="font-size:13px"></span>
+      </div>
+
+      <div id="setupCard" class="card">
+        <div class="row" style="justify-content:space-between"><h2 id="setTitle">Free set</h2><span id="planPos" class="mute"></span></div>
+        <div id="freeFields" class="grid2">
+          <label>Exercise<input id="fExercise" placeholder="e.g. seated row" list="exList"></label>
+          <label>Target reps<input id="fReps" type="number" inputmode="numeric" placeholder="optional"></label>
+          <label>Speed zone min (m/s)<input id="fLo" type="number" step="0.01" inputmode="decimal" placeholder="optional"></label>
+          <label>Speed zone max (m/s)<input id="fHi" type="number" step="0.01" inputmode="decimal" placeholder="optional"></label>
+          <label>Stop at speed loss %<input id="fStop" type="number" inputmode="numeric" placeholder="e.g. 25"></label>
+          <label>Rest after set (s)<input id="fRest" type="number" inputmode="numeric" value="90"></label>
+        </div>
+        <datalist id="exList"></datalist>
+        <div id="planNote" class="mute hidden"></div>
+        <div id="knobCheck" class="coach hidden"></div>
+        <button id="btnStartSet" class="primary" disabled>Start set</button>
+      </div>
+
+      <div id="liveCard" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+        <div id="coachLine" class="coach">Pull when ready.</div>
+        <div class="card" style="align-items:center">
+          <span class="k">Reps</span>
+          <div class="huge"><span id="lReps">0</span><span id="lRepsT" style="font-size:36px;color:#6B6B6B"></span></div>
+          <div style="width:100%" class="row"><span class="mute" style="flex:1">Cable out</span><span id="lPos" class="mute">0 cm</span></div>
+          <div class="meter" style="width:100%"><div id="lPosBar"></div></div>
+        </div>
+        <div class="grid3">
+          <div class="stat"><span class="k">Speed</span><span id="lSpeed" class="v">–</span><span class="mute" style="font-size:12px">m/s, last rep</span></div>
+          <div class="stat"><span class="k">Power</span><span id="lPower" class="v">–</span><span class="mute" style="font-size:12px">W est.</span></div>
+          <div class="stat"><span class="k">Speed loss</span><span id="lLoss" class="v">–</span><span id="lStop" class="mute" style="font-size:12px"></span></div>
+        </div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between"><span class="k">Speed per rep</span><span id="lKnob" class="mute"></span></div>
+          <div id="lBars" class="bars"></div>
+        </div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between"><span class="k">Between reps</span><span id="lPauseTxt" class="mute"></span></div>
+          <div class="meter"><div id="lPauseBar" style="background:var(--blue)"></div></div>
+        </div>
+        <button id="btnFinishSet" class="primary">Finish set</button>
+      </div>
+
+      <div id="restCard" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+        <div class="card" style="align-items:center">
+          <span class="k">Rest</span>
+          <div class="ring">
+            <svg width="220" height="220" viewBox="0 0 220 220" aria-hidden="true"><circle cx="110" cy="110" r="96" fill="none" stroke="#2A2A2A" stroke-width="14"/><circle id="ringArc" cx="110" cy="110" r="96" fill="none" stroke="#FF7A2E" stroke-width="14" stroke-linecap="round" stroke-dasharray="603" stroke-dashoffset="0"/></svg>
+            <div class="c"><span id="rTime" class="big">0:00</span><span id="rOf" class="mute"></span></div>
+          </div>
+          <div class="grid3" style="width:100%">
+            <button id="rMinus">−15 s</button><button id="rPlus">+30 s</button><button id="rGo" class="primary">Start now</button>
+          </div>
+        </div>
+        <div class="card">
+          <span class="k">Last set</span>
+          <div id="rBars" class="bars"></div>
+          <div id="rStats" class="mute"></div>
+        </div>
+        <div class="card"><span class="k" style="color:var(--accent)">Coaching</span><div id="rCoach" style="font-size:16px;line-height:1.5"></div></div>
+        <div id="rNext" class="mute"></div>
+        <button id="rEnd">End session</button>
+      </div>
+
+      <div id="sessionBar" class="row" style="justify-content:space-between">
+        <span id="sessInfo" class="mute"></span>
+        <button id="btnEndSession" class="small hidden">End session</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== SUMMARY ===== -->
+  <section id="v-summary" class="view hidden">
+    <div class="wrap" style="padding:0">
+      <div class="card"><h2 id="sumTitle">Session</h2><span id="sumSub" class="mute"></span></div>
+      <div class="grid3">
+        <div class="stat"><span class="k">Reps</span><span id="sumReps" class="v"></span></div>
+        <div class="stat"><span class="k">Work</span><span id="sumWork" class="v"></span></div>
+        <div class="stat"><span class="k">Best power</span><span id="sumPow" class="v"></span></div>
+      </div>
+      <div class="card"><table id="sumTable"></table></div>
+      <div class="card">
+        <label>How it felt (effort 1–10, notes)<input id="sumFeel" placeholder="e.g. 7/10, left shoulder tight on face pulls"></label>
+        <button id="btnSaveFeel" class="small">Save note</button>
+      </div>
+      <div class="card">
+        <h2>Session Brief</h2>
+        <span class="mute">For Claude or Muse. Share sends it to the Drive app (pick your Workout App folder).</span>
+        <pre id="sumBrief"></pre>
+        <div class="grid2"><button id="btnCopyBrief" class="primary">Copy brief</button><button id="btnShareBrief">Share to Drive…</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== PLAN ===== -->
+  <section id="v-plan" class="view hidden">
+    <div class="wrap" style="padding:0">
+      <div class="card">
+        <h2>1 · Ask Claude or Muse</h2>
+        <span class="mute">Copies the plan rules plus your last 3 Session Briefs. Paste into the chat and ask for your next workout.</span>
+        <button id="btnCopyProtocol" class="primary">Copy prompt + last 3 briefs</button>
+      </div>
+      <div class="card">
+        <h2>2 · Paste the plan</h2>
+        <textarea id="planText" placeholder='{"schema":"rep-ledger.plan/v1", ...}'></textarea>
+        <div class="grid2"><button id="btnPastePlan">Paste from clipboard</button><button id="btnLoadPlan" class="primary">Check plan</button></div>
+        <div id="planCheck"></div>
+      </div>
+      <div id="planPreview" class="card hidden"></div>
+    </div>
+  </section>
+
+  <!-- ===== HISTORY ===== -->
+  <section id="v-history" class="view hidden">
+    <div class="wrap" style="padding:0">
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><h2>History</h2><span id="hCount" class="mute"></span></div>
+        <label>Exercise<select id="hEx"></select></label>
+        <div id="hBars" class="bars" style="height:170px"></div>
+        <div id="hNote" class="mute" style="font-size:14px"></div>
+      </div>
+      <div class="card"><table id="hTable"></table></div>
+      <div class="card">
+        <h2>Export everything</h2>
+        <span class="mute">reps.csv (every rep) and sessions.csv (one row per session). Share to Drive to keep a backup.</span>
+        <div class="grid2"><button id="btnShareCsv" class="primary">Share CSVs…</button><button id="btnDlCsv">Download CSVs</button></div>
+        <div class="grid2"><button id="btnBackup">Backup (.json)</button><label style="justify-content:center"><span>Restore backup</span><input id="restoreFile" type="file" accept=".json,application/json"></label></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== SETTINGS ===== -->
+  <section id="v-settings" class="view hidden">
+    <div class="wrap" style="padding:0">
+      <div class="card">
+        <h2>Settings</h2>
+        <label>Between-rep timer (s, 0 = off)<input id="sPause" type="number" step="0.5" inputmode="decimal"></label>
+        <label>Spoken coaching<select id="sVoice"><option value="every">After every rep</option><option value="cues">Only when off target</option><option value="off">Off</option></select></label>
+        <label>Beeps<select id="sBeep"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label>Cable scale (cm per count)<input id="sCm" type="number" step="0.001" inputmode="decimal"></label>
+        <label>Units for speed<select id="sUnits"><option value="ms">m/s</option><option value="fts">ft/s</option></select></label>
+        <button id="btnSaveSettings" class="primary">Save</button>
+      </div>
+      <div class="card">
+        <h2>Raw log</h2>
+        <span class="mute">For debugging: records every Bluetooth packet in this session.</span>
+        <div class="grid2"><button id="btnRawToggle">Start raw log</button><button id="btnRawSave">Save raw log</button></div>
+      </div>
+      <div class="card mute" style="font-size:13px">Power and work are estimates: knob setting × measured cable speed. The Air reports the knob setting, not live tension. Data stays on this phone until you share or export it.</div>
+    </div>
+  </section>
+</div>
+
+<nav>
+  <button data-v="train" class="on">Train</button>
+  <button data-v="summary">Session</button>
+  <button data-v="plan">Plan</button>
+  <button data-v="history">History</button>
+  <button data-v="settings">Settings</button>
+</nav>
+<div id="toast"></div>
+
+<script>
+// CORE-START  (pure logic, no DOM — tested against real captures)
+const UUID = {
+  svc:    '068b0a00-a37d-e411-bedb-50ed7800a5a5',
+  status: '068b0a01-a37d-e411-bedb-50ed7800a5a5',
+  motion: '068b0a02-a37d-e411-bedb-50ed7800a5a5',
+};
+const LB_TO_N = 4.448;
+
+function decodeMotion(b) {           // b: Uint8Array
+  if (b.length < 16) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  return { rep: dv.getUint16(0, true), pos: dv.getInt16(14, true), drive: dv.getInt16(4, true) };
+}
+function decodeStatus(b) {
+  if (b.length >= 6 && b[3] === 0x41 && b[4] === 0x06) return { lbs: b[5] / 2, mode: b[0], max: b.length >= 12 ? b[11] : null };
+  return null;
+}
+
+class RepTracker {
+  constructor(cmPerCount, onRep) { this.cm = cmPerCount; this.onRep = onRep; this.rep = null; this.s = []; this.lbs = null; this.lastPeakT = null; }
+  status(lbs) { this.lbs = lbs; }
+  motion(t, m) {
+    if (this.rep === null) this.rep = m.rep;
+    this.s.push([t, m.pos]);
+    if (this.s.length > 4000) this.s.splice(0, 2000);
+    if (m.rep !== this.rep) { const r = this._finish(); this.rep = m.rep; if (r) this.onRep(r); }
+  }
+  _finish() {
+    const s = this.s; this.s = s.slice(-1);
+    if (s.length < 3) return null;
+    let iMin = 0; for (let i = 1; i < s.length; i++) if (s[i][1] < s[iMin][1]) iMin = i;
+    let iPk = iMin; for (let i = iMin; i < s.length; i++) if (s[i][1] > s[iPk][1]) iPk = i;
+    const pMin = s[iMin][1];
+    let iSt = iMin; for (let i = iMin; i <= iPk; i++) if (s[i][1] <= pMin + 1) iSt = i;
+    const [t0] = s[iSt], [t1, p1] = s[iPk];
+    const rom = (p1 - pMin) * this.cm, dur = t1 - t0;
+    if (rom < 5 || dur <= 0) return null;
+    let peak = 0; const pts = s.slice(iSt, iPk + 1);
+    for (let a = 0; a < pts.length; a++) for (let b = a + 1; b < pts.length; b++) {
+      const dt = pts[b][0] - pts[a][0];
+      if (dt >= 0.15) { peak = Math.max(peak, (pts[b][1] - pts[a][1]) * this.cm / dt); break; }
+    }
+    const mean = rom / 100 / dur;
+    const gap = this.lastPeakT == null ? null : t0 - this.lastPeakT;
+    this.lastPeakT = t1;
+    const lbs = this.lbs;
+    return {
+      t: +t1.toFixed(2), lbs, rom: +rom.toFixed(1), pull: +dur.toFixed(2),
+      mean: +mean.toFixed(3), peak: +(peak / 100).toFixed(3),
+      power: lbs ? Math.round(lbs * LB_TO_N * mean) : null,
+      work: lbs ? +(lbs * LB_TO_N * rom / 100).toFixed(1) : null,
+      gap: gap == null ? null : +gap.toFixed(2),
+    };
+  }
+}
+
+function setStats(reps) {
+  if (!reps.length) return { n: 0 };
+  const means = reps.map(r => r.mean);
+  const ref = Math.max(...means.slice(0, 2));
+  const last = means[means.length - 1];
+  const gaps = reps.map(r => r.gap).filter(g => g != null);
+  return {
+    n: reps.length,
+    mean: means.reduce((a, b) => a + b, 0) / means.length,
+    best: Math.max(...means),
+    loss: ref ? (last - ref) / ref : 0,
+    rom: reps.reduce((a, r) => a + r.rom, 0) / reps.length,
+    work: reps.reduce((a, r) => a + (r.work || 0), 0),
+    power: Math.max(0, ...reps.map(r => r.power || 0)),
+    gap: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null,
+  };
+}
+
+// Coaching after one rep. tgt: {lo, hi, stop (0..1), reps}
+function coachRep(reps, tgt) {
+  const r = reps[reps.length - 1], st = setStats(reps), v = r.mean;
+  let level = 'good', say, text;
+  const sp = v.toFixed(2);
+  const ref = Math.max(...reps.slice(0, 2).map(x => x.mean));
+  const past = x => x.mean <= ref * (1 - tgt.stop);
+  if (tgt.stop && reps.length >= 4 && past(reps[reps.length - 1]) && past(reps[reps.length - 2])) {
+    level = 'bad'; say = `Stop. Speed down ${Math.round(-st.loss * 100)} percent. Set done.`; text = `Speed down ${Math.round(-st.loss * 100)}% — past your ${Math.round(tgt.stop * 100)}% stop line. End the set.`;
+    return { level, say, text, stop: true };
+  }
+  if (tgt.reps && reps.length >= tgt.reps) return { level: 'good', say: `${sp}. That's ${reps.length}. Set complete.`, text: `${reps.length} reps — set complete.`, stop: true };
+  if (tgt.lo != null && v < tgt.lo) { level = 'warn'; say = `${sp}. Faster.`; text = `${sp} m/s — below ${tgt.lo.toFixed(2)}. Drive the next one harder.`; }
+  else if (tgt.hi != null && v > tgt.hi) { level = 'warn'; say = `${sp}. Too easy, control it.`; text = `${sp} m/s — above ${tgt.hi.toFixed(2)}. Smooth, full range.`; }
+  else { say = `${sp}. Good.`; text = `${sp} m/s — ${tgt.lo != null ? 'in your zone' : 'good'}. Same again.`; }
+  if (r.rom && reps.length >= 2) {
+    const first = reps[0].rom;
+    if (first && r.rom < first * 0.8) { level = level === 'good' ? 'warn' : level; text += ` Range is shrinking (${Math.round(r.rom)} vs ${Math.round(first)} cm) — full pull.`; say += ' Full range.'; }
+  }
+  return { level, say, text, stop: false };
+}
+
+// Coaching between sets
+function coachSet(set, prev) {
+  const st = setStats(set.reps), t = set.target || {}, out = [];
+  if (!st.n) return 'No reps recorded in that set.';
+  const slow = set.reps.map((r, i) => [i + 1, r.mean]).filter(([, m]) => t.lo != null && m < t.lo);
+  if (slow.length) out.push(`Rep${slow.length > 1 ? 's' : ''} ${slow.map(s => s[0]).join(', ')} fell below ${t.lo.toFixed(2)} m/s.`);
+  if (t.stop && -st.loss >= t.stop) out.push(`Speed dropped ${Math.round(-st.loss * 100)}%, past your ${Math.round(t.stop * 100)}% stop line — start the next set a touch harder and keep the pauses steady.`);
+  else if (-st.loss < 0.08 && (t.lo == null || st.mean >= t.lo)) out.push(`Speed held (${Math.round(st.loss * 100)}% change). If the next set feels the same, add 5 lb next session.`);
+  if (t.lo != null && set.reps[0].mean < t.lo) out.push(`Even rep 1 was under the zone — the knob may be heavy for this target; consider 5 lb less.`);
+  if (st.gap != null && st.gap > 4) out.push(`Pauses averaged ${st.gap.toFixed(1)} s between reps; tighten them up.`);
+  if (prev) {
+    const ps = setStats(prev.reps);
+    if (ps.n) { const d = (st.mean - ps.mean) / ps.mean; out.push(`Same exercise last session at ${prev.knob} lb: ${ps.mean.toFixed(2)} m/s → ${st.mean.toFixed(2)} now (${d >= 0 ? '+' : ''}${Math.round(d * 100)}%).`); }
+  }
+  if (!out.length) out.push(`Solid set: ${st.n} reps at ${st.mean.toFixed(2)} m/s average. Repeat it.`);
+  return out.join(' ');
+}
+
+function validatePlan(p) {
+  const errs = [], warns = [];
+  if (!p || typeof p !== 'object') return { errs: ['Not a JSON object'], warns };
+  if (p.schema !== 'rep-ledger.plan/v1') warns.push('schema is not "rep-ledger.plan/v1" — trying anyway');
+  if (!Array.isArray(p.blocks) || !p.blocks.length) errs.push('No "blocks" list');
+  (p.blocks || []).forEach((b, i) => {
+    const n = `Block ${i + 1}`;
+    if (!b.exercise) errs.push(`${n}: missing exercise`);
+    if (!(b.sets >= 1)) errs.push(`${n}: sets must be 1 or more`);
+    if (b.knob_lb == null || b.knob_lb < 5 || b.knob_lb > 125) errs.push(`${n}: knob_lb must be 5–125`);
+    else if ((b.knob_lb * 2) % 1) warns.push(`${n}: knob only sets in 0.5 lb steps`);
+    const t = b.target || {};
+    if (!t.reps && !t.speed_m_s) errs.push(`${n}: target needs reps or speed_m_s`);
+    if (t.speed_m_s && !(Array.isArray(t.speed_m_s) && t.speed_m_s.length === 2 && t.speed_m_s[0] < t.speed_m_s[1])) errs.push(`${n}: speed_m_s must be [min, max]`);
+    if (t.speed_m_s && !b.stop_at_speed_loss && !t.reps) warns.push(`${n}: speed target with no reps or stop_at_speed_loss — the set ends when you tap Finish`);
+  });
+  return { errs, warns };
+}
+
+function planToSets(p) {
+  const out = [];
+  p.blocks.forEach((b, bi) => {
+    for (let s = 1; s <= b.sets; s++) out.push({
+      block: bi, exercise: b.exercise, set: s, of: b.sets, side: b.side || null, knob: b.knob_lb,
+      target: { reps: b.target.reps || null, lo: b.target.speed_m_s ? b.target.speed_m_s[0] : null, hi: b.target.speed_m_s ? b.target.speed_m_s[1] : null, stop: b.stop_at_speed_loss || null },
+      rest: b.rest_s ?? 90, pause: b.pause_s ?? null, note: b.note || '',
+    });
+  });
+  return out;
+}
+
+function prettyEx(e) { return String(e || 'set').replace(/_/g, ' '); }
+
+function buildBrief(sess, trendLine) {
+  const byEx = {};
+  sess.sets.forEach(s => { (byEx[s.exercise] = byEx[s.exercise] || []).push(s); });
+  const lines = [];
+  lines.push(`## Session Brief · rep-ledger.session/v1`);
+  lines.push(`Date: ${sess.date.slice(0, 10)} · Device: MAXPRO Air${sess.plan ? ` · Plan: "${sess.plan}"` : ''}`);
+  if (sess.feel) lines.push(`How it felt: ${sess.feel}`);
+  lines.push('');
+  lines.push('| exercise | sets | lb | reps | mean m/s | best m/s | range cm | speed loss |');
+  lines.push('|---|---|---|---|---|---|---|---|');
+  Object.entries(byEx).forEach(([ex, sets]) => {
+    const all = sets.flatMap(s => s.reps), st = setStats(all);
+    const losses = sets.map(s => setStats(s.reps).loss).filter(x => x != null && !isNaN(x));
+    const worst = losses.length ? Math.min(...losses) : 0;
+    const lbs = [...new Set(sets.map(s => s.knob))].join('/');
+    lines.push(`| ${prettyEx(ex)} | ${sets.length} | ${lbs} | ${all.length} | ${st.n ? st.mean.toFixed(2) : '-'} | ${st.n ? st.best.toFixed(2) : '-'} | ${st.n ? Math.round(st.rom) : '-'} | ${Math.round(worst * 100)}% |`);
+  });
+  if (trendLine) { lines.push(''); lines.push(trendLine); }
+  lines.push('');
+  const compact = {
+    schema: 'rep-ledger.session/v1', date: sess.date, plan: sess.plan || null, feel: sess.feel || null,
+    units: { range: 'cm', speed: 'm/s', work: 'J', knob: 'lb' },
+    sets: sess.sets.map(s => ({
+      exercise: s.exercise, set: s.set, side: s.side || undefined, knob_lb: s.knob, ended: s.ended, rest_taken_s: s.restTaken ?? undefined,
+      target: s.target, reps: s.reps.map((r, i) => ({ n: i + 1, range: Math.round(r.rom), mean: +r.mean.toFixed(2), peak: +r.peak.toFixed(2), gap: r.gap })),
+    })),
+  };
+  lines.push('```json');
+  lines.push(JSON.stringify(compact));
+  lines.push('```');
+  return lines.join('\n');
+}
+
+const PROTOCOL = `You are planning a cable-resistance workout for one MAXPRO Air.
+Equipment facts: one cable, about 12 ft (3.7 m); resistance only while the cable is pulled out (concentric); knob from 5 to 125 lb in 0.5 lb steps; set by hand, the app reads and confirms it. Anchor points: floor, door, wall track. Exercises can be single-arm ("side": "each").
+The app measures every rep: range of motion (cm), mean and peak speed (m/s), time between reps, speed loss across a set. Use speed zones (velocity-based training) where useful: roughly 0.3–0.5 m/s strength, 0.5–0.75 strength-speed, 0.75–1.0 speed-strength, >1.0 speed.
+Reply with ONE json code block and nothing after it, in this format:
+{
+  "schema": "rep-ledger.plan/v1",
+  "name": "short name",
+  "why": "1-3 sentences: what changed from my history and why",
+  "blocks": [
+    { "exercise": "seated_row", "sets": 4, "knob_lb": 45,
+      "target": { "reps": 8, "speed_m_s": [0.55, 0.75] },
+      "stop_at_speed_loss": 0.25, "rest_s": 90, "pause_s": 2,
+      "side": "each", "note": "optional cue" }
+  ]
+}
+Rules: every block needs exercise, sets, knob_lb, and target with reps and/or speed_m_s [min, max]. stop_at_speed_loss is a fraction (0.25 = stop when a rep is 25% slower than the set's first reps). rest_s is between sets; pause_s (optional) is the timed pause between reps. Use snake_case exercise names and reuse names from my history so trends line up.
+My recent sessions follow.`;
+// CORE-END
+
+/* ================= APP ================= */
+const $ = id => document.getElementById(id);
+const LS = { sessions: 'repledger.sessions.v1', settings: 'repledger.settings.v1', plan: 'repledger.plan.v1', current: 'repledger.current.v1' };
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Storage full — export and back up your history'); } };
+
+const S = Object.assign({ pause: 2.5, voice: 'every', beep: 'on', cm: 0.905, units: 'ms' }, load(LS.settings, {}));
+let sessions = load(LS.sessions, []);
+let plan = load(LS.plan, null);          // {name, why, sets:[...], idx}
+let session = load(LS.current, null);    // in-progress session
+let dev = null, chars = {}, tracker = null, curLbs = null, connected = false;
+let mode = 'setup';                       // setup | live | rest
+let curSet = null, restTimer = null, pauseTimer = null, wakeLock = null, t0 = performance.now();
+let lastPos = null, setMinPos = null, raw = null;
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+const now = () => (performance.now() - t0) / 1000;
+const spd = v => v == null ? '–' : (S.units === 'fts' ? (v * 3.281).toFixed(2) : v.toFixed(2));
+
+/* ---- audio + voice ---- */
+let actx = null;
+function beep(freq = 880, ms = 120) {
+  if (S.beep !== 'on') return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = freq; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(0.25, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + ms / 1000); o.start(); o.stop(actx.currentTime + ms / 1000); } catch {}
+}
+function say(text, force) {
+  if (S.voice === 'off' && !force) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; speechSynthesis.speak(u); } catch {}
+}
+
+/* ---- navigation ---- */
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+function show(v) {
+  document.querySelectorAll('.view').forEach(x => x.classList.add('hidden'));
+  $('v-' + v).classList.remove('hidden');
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'history') renderHistory();
+  if (v === 'summary') renderSummary();
+  if (v === 'settings') fillSettings();
+}
+
+/* ---- Bluetooth ---- */
+$('btSupport').textContent = navigator.bluetooth ? '' : 'This browser has no Web Bluetooth. Use Chrome on Android, or Chrome/Edge on Windows.';
+$('btnConnect').onclick = connect;
+async function connect() {
+  if (!navigator.bluetooth) return toast('Use Chrome on Android or Chrome/Edge on Windows');
+  try {
+    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'MAXPRO' }, { services: [UUID.svc] }], optionalServices: [UUID.svc] });
+    dev.addEventListener('gattserverdisconnected', onDisconnect);
+    await openGatt();
+  } catch (e) { if (e.name !== 'NotFoundError') toast('Connect failed: ' + e.message); }
+}
+async function openGatt() {
+  setConn('Connecting…', false);
+  const server = await dev.gatt.connect();
+  const svc = await server.getPrimaryService(UUID.svc);
+  chars.status = await svc.getCharacteristic(UUID.status);
+  chars.motion = await svc.getCharacteristic(UUID.motion);
+  try { const st = decodeStatus(new Uint8Array((await chars.status.readValue()).buffer)); if (st) setLbs(st.lbs); } catch {}
+  chars.status.addEventListener('characteristicvaluechanged', e => onPacket('status', e.target.value));
+  chars.motion.addEventListener('characteristicvaluechanged', e => onPacket('motion', e.target.value));
+  await chars.status.startNotifications();
+  await chars.motion.startNotifications();
+  tracker = new RepTracker(S.cm, onRep);
+  if (curLbs != null) tracker.status(curLbs);
+  connected = true; setConn(dev.name || 'MAXPRO Air', true);
+  keepAwake();
+  refreshSetup();
+}
+async function onDisconnect() {
+  connected = false; setConn('Reconnecting…', false);
+  for (let i = 0; i < 5 && dev; i++) {
+    await new Promise(r => setTimeout(r, 1000 + i * 1000));
+    try { await openGatt(); toast('Reconnected'); return; } catch {}
+  }
+  setConn('Disconnected', false); refreshSetup();
+}
+function setConn(txt, on) { $('connText').textContent = txt; $('connDot').classList.toggle('on', on); $('connectCard').classList.toggle('hidden', on); }
+async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && connected) keepAwake(); });
+
+function onPacket(kind, dv) {
+  const b = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+  const t = now();
+  if (raw) raw.push(`${t.toFixed(3)},${kind},${[...b].map(x => x.toString(16).padStart(2, '0')).join('')}`);
+  if (kind === 'status') { const st = decodeStatus(b); if (st) setLbs(st.lbs); return; }
+  const m = decodeMotion(b); if (!m) return;
+  lastPos = m.pos;
+  if (mode === 'live') {
+    tracker.motion(t, m);
+    if (setMinPos == null || m.pos < setMinPos) setMinPos = m.pos;
+    const out = Math.max(0, (m.pos - setMinPos) * S.cm);
+    $('lPos').textContent = Math.round(out) + ' cm';
+    $('lPosBar').style.width = Math.min(100, out / 1.5) + '%';
+  } else if (tracker) tracker.motion(t, m);   // keep rep counter in sync
+}
+function setLbs(l) {
+  curLbs = l; if (tracker) tracker.status(l);
+  $('lKnob').textContent = l + ' lb';
+  if (curSet && mode === 'live') curSet.knobRead = l;
+  refreshKnobCheck();
+}
+
+/* ---- set flow ---- */
+function nextPlannedSet() { return plan && plan.idx < plan.sets.length ? plan.sets[plan.idx] : null; }
+function refreshSetup() {
+  const p = nextPlannedSet();
+  $('freeFields').classList.toggle('hidden', !!p);
+  $('planNote').classList.toggle('hidden', !p);
+  if (p) {
+    $('setTitle').textContent = `${prettyEx(p.exercise)} · Set ${p.set} of ${p.of}${p.side ? ' (' + p.side + ')' : ''}`;
+    $('planPos').textContent = `${plan.name} · ${plan.idx + 1}/${plan.sets.length}`;
+    const tg = p.target, bits = [];
+    if (tg.reps) bits.push(`${tg.reps} reps`);
+    if (tg.lo != null) bits.push(`${spd(tg.lo)}–${spd(tg.hi)} ${S.units === 'fts' ? 'ft/s' : 'm/s'}`);
+    if (tg.stop) bits.push(`stop at −${Math.round(tg.stop * 100)}%`);
+    bits.push(`rest ${p.rest}s`);
+    $('planNote').textContent = `Set the knob to ${p.knob} lb · ${bits.join(' · ')}${p.note ? ' · ' + p.note : ''}`;
+  } else { $('setTitle').textContent = 'Free set'; $('planPos').textContent = plan ? `${plan.name} · finished` : ''; }
+  refreshKnobCheck();
+  $('btnStartSet').disabled = !connected;
+  const ex = [...new Set(sessions.flatMap(s => s.sets.map(x => x.exercise)))];
+  $('exList').innerHTML = ex.map(e => `<option value="${prettyEx(e)}">`).join('');
+  $('sessInfo').textContent = session ? `Session: ${session.sets.length} sets, ${session.sets.reduce((a, s) => a + s.reps.length, 0)} reps` : '';
+  $('btnEndSession').classList.toggle('hidden', !session || mode !== 'setup');
+}
+function refreshKnobCheck() {
+  const p = nextPlannedSet(), el = $('knobCheck');
+  if (!p || mode !== 'setup' || curLbs == null) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden', 'warn', 'good');
+  if (curLbs === p.knob) { el.textContent = `Knob reads ${curLbs} lb ✓ matches the plan`; }
+  else { el.classList.add('warn'); el.textContent = `Knob reads ${curLbs} lb — plan says ${p.knob} lb. Turn the knob (it updates live).`; }
+}
+$('btnStartSet').onclick = startSet;
+function startSet() {
+  const p = nextPlannedSet();
+  if (p) curSet = { exercise: p.exercise, set: p.set, side: p.side, knob: curLbs ?? p.knob, plannedKnob: p.knob, target: p.target, rest: p.rest, pause: p.pause, note: p.note, reps: [] };
+  else {
+    const ex = ($('fExercise').value.trim() || 'free set').toLowerCase().replace(/\s+/g, '_');
+    const num = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v; };
+    const done = session ? session.sets.filter(s => s.exercise === ex).length : 0;
+    curSet = { exercise: ex, set: done + 1, knob: curLbs, target: { reps: num('fReps'), lo: num('fLo'), hi: num('fHi'), stop: num('fStop') ? num('fStop') / 100 : null }, rest: num('fRest') ?? 90, pause: null, reps: [] };
+  }
+  if (!session) session = { id: Date.now().toString(36), date: new Date().toISOString(), plan: plan && nextPlannedSet() ? plan.name : null, sets: [], feel: '' };
+  curSet.started = new Date().toISOString();
+  if (curSet.restStartedAt) delete curSet.restStartedAt;
+  mode = 'live'; setMinPos = lastPos;
+  tracker = new RepTracker(S.cm, onRep); if (curLbs != null) tracker.status(curLbs);
+  $('setupCard').classList.add('hidden'); $('restCard').classList.add('hidden'); $('liveCard').classList.remove('hidden');
+  $('lReps').textContent = '0'; $('lRepsT').textContent = curSet.target.reps ? ' / ' + curSet.target.reps : '';
+  ['lSpeed', 'lPower', 'lLoss'].forEach(i => $(i).textContent = '–');
+  $('lStop').textContent = curSet.target.stop ? `stop at −${Math.round(curSet.target.stop * 100)}%` : '';
+  setCoach('good', 'Pull when ready.'); renderBars('lBars', [], curSet.target);
+  $('lPauseTxt').textContent = ''; $('lPauseBar').style.width = '0';
+  beep(660); say('Go', true);
+  refreshSetup();
+}
+function onRep(r) {
+  if (mode !== 'live' || !curSet) return;
+  curSet.reps.push(r);
+  const st = setStats(curSet.reps);
+  $('lReps').textContent = curSet.reps.length;
+  $('lSpeed').textContent = spd(r.mean);
+  $('lPower').textContent = r.power ?? '–';
+  $('lLoss').textContent = curSet.reps.length > 1 ? Math.round(st.loss * 100) + '%' : '–';
+  renderBars('lBars', curSet.reps, curSet.target);
+  const c = coachRep(curSet.reps, curSet.target);
+  setCoach(c.level, c.text);
+  if (S.voice === 'every' || (S.voice === 'cues' && c.level !== 'good') || c.stop) say(c.say, c.stop);
+  persist();
+  if (c.stop) { setTimeout(finishSet, 1200); return; }
+  startPauseTimer();
+}
+function setCoach(level, text) { const el = $('coachLine'); el.className = 'coach' + (level === 'good' ? '' : ' ' + level); el.textContent = text; }
+function startPauseTimer() {
+  const secs = curSet.pause ?? S.pause;
+  clearInterval(pauseTimer); if (!secs) { $('lPauseTxt').textContent = 'off'; return; }
+  const start = performance.now();
+  pauseTimer = setInterval(() => {
+    const el = (performance.now() - start) / 1000;
+    $('lPauseBar').style.width = Math.min(100, el / secs * 100) + '%';
+    $('lPauseTxt').textContent = `${Math.min(el, secs).toFixed(1)} of ${secs} s`;
+    if (el >= secs) { clearInterval(pauseTimer); beep(990, 150); }
+  }, 100);
+}
+$('btnFinishSet').onclick = finishSet;
+function finishSet() {
+  if (mode !== 'live' || !curSet) return;
+  clearInterval(pauseTimer);
+  const t = curSet.target, st = setStats(curSet.reps);
+  curSet.ended = t.stop && st.n >= 4 && -st.loss >= t.stop ? 'speed_loss' : (t.reps && st.n >= t.reps ? 'target' : 'manual');
+  curSet.finished = new Date().toISOString();
+  const lbsSeen = curSet.reps.map(r => r.lbs).filter(x => x != null);
+  if (lbsSeen.length) { const cnt = {}; lbsSeen.forEach(x => cnt[x] = (cnt[x] || 0) + 1); curSet.knob = +Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]; }
+  if (curSet.reps.length) session.sets.push(curSet);
+  if (plan && nextPlannedSet() && curSet.plannedKnob != null) { plan.idx++; save(LS.plan, plan); }
+  persist();
+  startRest(curSet);
+}
+function previousSetLike(set) {
+  for (let i = sessions.length - 1; i >= 0; i--) { const m = sessions[i].sets.filter(s => s.exercise === set.exercise); if (m.length) return m[Math.min(set.set, m.length) - 1]; }
+  return null;
+}
+function startRest(set) {
+  mode = 'rest';
+  $('liveCard').classList.add('hidden'); $('restCard').classList.remove('hidden');
+  renderBars('rBars', set.reps, set.target);
+  const st = setStats(set.reps);
+  $('rStats').textContent = st.n ? `${st.n} reps · mean ${spd(st.mean)} · best ${spd(st.best)} · speed loss ${Math.round(st.loss * 100)}%${st.gap != null ? ` · ${st.gap.toFixed(1)} s between reps` : ''} · ${Math.round(st.work)} J` : 'No reps';
+  $('rCoach').textContent = coachSet(set, previousSetLike(set));
+  const p = nextPlannedSet();
+  $('rNext').textContent = p ? `Next: ${prettyEx(p.exercise)} · Set ${p.set} of ${p.of} · knob ${p.knob} lb` : (plan ? 'Plan complete — end the session or do a free set.' : 'Next: another free set, or end the session.');
+  let total = set.rest || 90, end = performance.now() + total * 1000, warned = new Set();
+  set.restStartedAt = performance.now();
+  const tick = () => {
+    const left = Math.max(0, (end - performance.now()) / 1000);
+    const sec = Math.ceil(left);
+    $('rTime').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    $('rOf').textContent = `of ${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')} rest`;
+    $('ringArc').setAttribute('stroke-dashoffset', 603 * (1 - left / total));
+    const s = Math.ceil(left);
+    if (s <= 3 && s > 0 && !warned.has(s)) { warned.add(s); beep(700, 100); }
+    if (s === 10 && !warned.has(10)) { warned.add(10); say('Ten seconds'); }
+    if (left <= 0) { clearInterval(restTimer); beep(1000, 300); say('Go', true); backToSetup(); }
+  };
+  clearInterval(restTimer); restTimer = setInterval(tick, 200); tick();
+  $('rMinus').onclick = () => { end -= 15000; };
+  $('rPlus').onclick = () => { end += 30000; total += 30; };
+  $('rGo').onclick = () => { clearInterval(restTimer); backToSetup(); };
+  say(set.ended === 'speed_loss' ? 'Set stopped on speed loss. Rest.' : 'Rest.');
+}
+function backToSetup() {
+  const last = session && session.sets[session.sets.length - 1];
+  if (last && last.restStartedAt) { last.restTaken = Math.round((performance.now() - last.restStartedAt) / 1000); delete last.restStartedAt; persist(); }
+  mode = 'setup'; curSet = null;
+  $('restCard').classList.add('hidden'); $('setupCard').classList.remove('hidden');
+  refreshSetup();
+}
+$('rEnd').onclick = () => { clearInterval(restTimer); backToSetup(); endSession(); };
+$('btnEndSession').onclick = endSession;
+function endSession() {
+  if (!session || !session.sets.length) { session = null; persist(); refreshSetup(); return; }
+  session.sets.forEach(s => delete s.restStartedAt);
+  sessions.push(session); save(LS.sessions, sessions);
+  const done = session; session = null; persist();
+  if (plan && !nextPlannedSet()) { plan = null; save(LS.plan, null); }
+  refreshSetup(); viewing = done.id; show('summary'); say('Session saved.');
+}
+function persist() { save(LS.current, session); }
+
+/* ---- charts ---- */
+function renderBars(id, reps, tgt) {
+  const el = $(id), max = Math.max(1.0, ...(reps.map(r => r.mean)), tgt && tgt.hi ? tgt.hi * 1.15 : 0);
+  let html = '';
+  if (tgt && tgt.lo != null) html += `<div class="band" style="bottom:${tgt.lo / max * 100 * 0.85}%;height:${(tgt.hi - tgt.lo) / max * 100 * 0.85}%"></div>`;
+  const n = Math.max(reps.length, tgt && tgt.reps ? tgt.reps : 0, 6);
+  for (let i = 0; i < n; i++) {
+    const r = reps[i];
+    if (!r) { html += `<div class="b"><span>·</span><i style="height:3px;background:#2A2A2A"></i></div>`; continue; }
+    const col = tgt && tgt.lo != null && r.mean < tgt.lo ? 'var(--bad)' : (i === reps.length - 1 ? 'var(--accent)' : '#5A5A5A');
+    html += `<div class="b"><span>${spd(r.mean)}</span><i style="height:${r.mean / max * 85}%;background:${col}"></i></div>`;
+  }
+  el.innerHTML = html;
+}
+
+/* ---- summary ---- */
+let viewing = null;
+function trendFor(sess) {
+  const ex = sess.sets[0] && sess.sets[0].exercise; if (!ex) return '';
+  const prev = sessions.filter(s => s.id !== sess.id && s.date < sess.date && s.sets.some(x => x.exercise === ex)).slice(-3);
+  if (!prev.length) return '';
+  const cur = setStats(sess.sets.filter(s => s.exercise === ex).flatMap(s => s.reps));
+  const old = setStats(prev.flatMap(p => p.sets.filter(s => s.exercise === ex).flatMap(s => s.reps)));
+  if (!cur.n || !old.n) return '';
+  const d = (cur.mean - old.mean) / old.mean;
+  return `Trend: ${prettyEx(ex)} mean speed ${cur.mean.toFixed(2)} m/s vs ${old.mean.toFixed(2)} over the previous ${prev.length} session(s) (${d >= 0 ? '+' : ''}${Math.round(d * 100)}%).`;
+}
+function renderSummary() {
+  const sess = sessions.find(s => s.id === viewing) || sessions[sessions.length - 1] || session;
+  if (!sess) { $('sumTitle').textContent = 'No sessions yet'; $('sumSub').textContent = 'Finish a set and end the session to see it here.'; $('sumBrief').textContent = ''; $('sumTable').innerHTML = ''; ['sumReps', 'sumWork', 'sumPow'].forEach(i => $(i).textContent = '–'); return; }
+  const all = sess.sets.flatMap(s => s.reps), st = setStats(all);
+  $('sumTitle').textContent = sess.plan || 'Session';
+  $('sumSub').textContent = new Date(sess.date).toLocaleString() + (sess === session ? ' · in progress' : '');
+  $('sumReps').textContent = st.n || 0;
+  $('sumWork').textContent = st.n ? (st.work / 1000).toFixed(1) + ' kJ' : '–';
+  $('sumPow').textContent = st.n ? st.power + ' W' : '–';
+  const byEx = {}; sess.sets.forEach(s => (byEx[s.exercise] = byEx[s.exercise] || []).push(s));
+  $('sumTable').innerHTML = '<tr><th>Exercise</th><th>Sets</th><th>Knob</th><th>Reps</th><th>Speed</th><th>Loss</th></tr>' +
+    Object.entries(byEx).map(([ex, sets]) => { const a = setStats(sets.flatMap(s => s.reps)); const w = Math.min(...sets.map(s => setStats(s.reps).loss || 0)); return `<tr><td>${prettyEx(ex)}</td><td>${sets.length}</td><td>${[...new Set(sets.map(s => s.knob))].join('/')} lb</td><td>${a.n}</td><td>${spd(a.mean)}</td><td>${Math.round(w * 100)}%</td></tr>`; }).join('');
+  $('sumFeel').value = sess.feel || '';
+  $('sumBrief').textContent = buildBrief(sess, trendFor(sess));
+}
+$('btnSaveFeel').onclick = () => { const sess = sessions.find(s => s.id === viewing) || sessions[sessions.length - 1] || session; if (!sess) return; sess.feel = $('sumFeel').value.trim(); save(LS.sessions, sessions); persist(); renderSummary(); toast('Saved'); };
+$('btnCopyBrief').onclick = () => copy($('sumBrief').textContent, 'Brief copied — paste it into Claude or Muse');
+$('btnShareBrief').onclick = () => { const sess = sessions.find(s => s.id === viewing) || sessions[sessions.length - 1]; if (!sess) return; shareFiles([[`brief-${sess.date.slice(0, 10)}-${sess.id}.md`, $('sumBrief').textContent, 'text/markdown']], 'Session Brief'); };
+
+/* ---- plan ---- */
+$('btnCopyProtocol').onclick = () => {
+  const last = sessions.slice(-3).map(s => buildBrief(s, trendFor(s))).join('\n\n');
+  copy(PROTOCOL + '\n\n' + (last || '(No sessions yet — plan a first test workout to find my speeds at a few knob settings.)'), 'Prompt copied — paste it into Claude or Muse');
+};
+$('btnPastePlan').onclick = async () => { try { $('planText').value = await navigator.clipboard.readText(); checkPlan(); } catch { toast('Long-press the box and paste instead'); } };
+$('btnLoadPlan').onclick = checkPlan;
+function checkPlan() {
+  let txt = $('planText').value.trim();
+  const m = txt.match(/```(?:json)?\s*([\s\S]*?)```/); if (m) txt = m[1];
+  const a = txt.indexOf('{'), b = txt.lastIndexOf('}'); if (a >= 0 && b > a) txt = txt.slice(a, b + 1);
+  let p; try { p = JSON.parse(txt); } catch (e) { $('planCheck').innerHTML = `<div class="coach bad">Couldn't read JSON: ${e.message}</div>`; $('planPreview').classList.add('hidden'); return; }
+  const v = validatePlan(p);
+  $('planCheck').innerHTML = v.errs.map(e => `<div class="coach bad">${e}</div>`).join('') + v.warns.map(w => `<div class="coach warn">${w}</div>`).join('');
+  if (v.errs.length) { $('planPreview').classList.add('hidden'); return; }
+  const sets = planToSets(p);
+  const mins = Math.round(sets.reduce((a, s) => a + (s.rest || 90) + 45, 0) / 60);
+  $('planPreview').classList.remove('hidden');
+  $('planPreview').innerHTML = `<h2>${p.name || 'Plan'}</h2>${p.why ? `<span class="mute">${p.why}</span>` : ''}` +
+    p.blocks.map(b => `<div class="stat"><div class="row" style="justify-content:space-between"><b>${prettyEx(b.exercise)}${b.side ? ' (' + b.side + ')' : ''}</b><b style="color:var(--accent)">${b.knob_lb} lb</b></div><span class="mute" style="font-size:14px">${b.sets} sets${b.target.reps ? ' × ' + b.target.reps : ''}${b.target.speed_m_s ? ' · ' + b.target.speed_m_s.join('–') + ' m/s' : ''}${b.stop_at_speed_loss ? ' · stop at −' + Math.round(b.stop_at_speed_loss * 100) + '%' : ''} · rest ${b.rest_s ?? 90}s${b.note ? ' · ' + b.note : ''}</span></div>`).join('') +
+    `<div class="coach">Valid plan · ${sets.length} sets · about ${mins} min</div><button id="btnUsePlan" class="primary">Use this plan</button>`;
+  $('btnUsePlan').onclick = () => { plan = { name: p.name || 'Plan', why: p.why || '', sets, idx: 0, raw: p }; save(LS.plan, plan); refreshSetup(); show('train'); toast('Plan loaded'); };
+}
+
+/* ---- history ---- */
+function renderHistory() {
+  $('hCount').textContent = `${sessions.length} session${sessions.length === 1 ? '' : 's'}`;
+  const ex = [...new Set(sessions.flatMap(s => s.sets.map(x => x.exercise)))];
+  const sel = $('hEx'), cur = sel.value;
+  sel.innerHTML = ex.map(e => `<option value="${e}">${prettyEx(e)}</option>`).join('');
+  if (ex.includes(cur)) sel.value = cur;
+  const e = sel.value;
+  const pts = sessions.map(s => { const sets = s.sets.filter(x => x.exercise === e); const st = setStats(sets.flatMap(x => x.reps)); return st.n ? { d: new Date(s.date), v: st.mean, lb: [...new Set(sets.map(x => x.knob))].join('/') } : null; }).filter(Boolean).slice(-12);
+  const max = Math.max(1, ...pts.map(p => p.v));
+  $('hBars').innerHTML = pts.length ? pts.map((p, i) => `<div class="b"><span>${spd(p.v)}</span><i style="height:${p.v / max * 80}%;background:${i === pts.length - 1 ? 'var(--accent)' : '#5A5A5A'}"></i><span>${p.lb}lb</span><span>${p.d.getMonth() + 1}/${p.d.getDate()}</span></div>`).join('') : '<span class="mute" style="margin:auto">No history yet</span>';
+  if (pts.length >= 2) {
+    const same = pts.filter(p => p.lb === pts[pts.length - 1].lb);
+    if (same.length >= 2) { const d = (same[same.length - 1].v - same[0].v) / same[0].v; $('hNote').textContent = `At ${same[0].lb} lb: ${spd(same[0].v)} → ${spd(same[same.length - 1].v)} (${d >= 0 ? '+' : ''}${Math.round(d * 100)}%) over ${same.length} sessions.`; }
+    else $('hNote').textContent = '';
+  } else $('hNote').textContent = '';
+  $('hTable').innerHTML = '<tr><th>Date</th><th style="text-align:left">Session</th><th>Reps</th><th>Work</th><th></th></tr>' + sessions.slice().reverse().map(s => {
+    const st = setStats(s.sets.flatMap(x => x.reps));
+    return `<tr><td>${new Date(s.date).toLocaleDateString()}</td><td style="text-align:left">${s.plan || prettyEx(s.sets[0] && s.sets[0].exercise)}</td><td>${st.n}</td><td>${st.n ? (st.work / 1000).toFixed(1) + ' kJ' : '–'}</td><td><button class="small" data-open="${s.id}">Open</button></td></tr>`;
+  }).join('');
+  $('hTable').querySelectorAll('[data-open]').forEach(b => b.onclick = () => { viewing = b.dataset.open; show('summary'); });
+}
+$('hEx').onchange = renderHistory;
+function csvs() {
+  const reps = ['session_id,date,plan,exercise,set,side,knob_lb,rep,range_cm,pull_s,mean_m_s,peak_m_s,power_w,work_j,gap_s,set_ended'];
+  const sess = ['session_id,date,plan,sets,reps,work_j,mean_m_s,feel'];
+  const q = v => v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v;
+  sessions.forEach(s => {
+    const all = setStats(s.sets.flatMap(x => x.reps));
+    sess.push([s.id, s.date, s.plan, s.sets.length, all.n, all.n ? Math.round(all.work) : 0, all.n ? all.mean.toFixed(3) : '', s.feel].map(q).join(','));
+    s.sets.forEach(x => x.reps.forEach((r, i) => reps.push([s.id, s.date, s.plan, x.exercise, x.set, x.side, x.knob, i + 1, r.rom, r.pull, r.mean, r.peak, r.power, r.work, r.gap, x.ended].map(q).join(','))));
+  });
+  return [['reps.csv', reps.join('\n'), 'text/csv'], ['sessions.csv', sess.join('\n'), 'text/csv']];
+}
+$('btnShareCsv').onclick = () => shareFiles(csvs(), 'Rep Ledger history');
+$('btnDlCsv').onclick = () => csvs().forEach(f => download(...f));
+$('btnBackup').onclick = () => download(`rep-ledger-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ v: 1, sessions, settings: S }), 'application/json');
+$('restoreFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const d = JSON.parse(await f.text()); const ids = new Set(sessions.map(s => s.id)); const add = (d.sessions || []).filter(s => !ids.has(s.id)); sessions = sessions.concat(add).sort((a, b) => a.date.localeCompare(b.date)); save(LS.sessions, sessions); toast(`Restored ${add.length} session(s)`); renderHistory(); } catch (err) { toast('Not a Rep Ledger backup'); }
+};
+
+/* ---- share / copy / download ---- */
+async function copy(text, msg) { try { await navigator.clipboard.writeText(text); toast(msg); } catch { download('rep-ledger.txt', text, 'text/plain'); } }
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+async function shareFiles(list, title) {
+  const files = list.map(([n, t, ty]) => new File([t], n, { type: ty === 'text/markdown' ? 'text/plain' : ty }));
+  if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title }); } catch (e) { if (e.name !== 'AbortError') toast('Share failed: ' + e.message); } }
+  else { list.forEach(f => download(...f)); toast('Sharing not available here — downloaded instead'); }
+}
+
+/* ---- settings + raw log ---- */
+function fillSettings() { $('sPause').value = S.pause; $('sVoice').value = S.voice; $('sBeep').value = S.beep; $('sCm').value = S.cm; $('sUnits').value = S.units; }
+$('btnSaveSettings').onclick = () => {
+  S.pause = parseFloat($('sPause').value) || 0; S.voice = $('sVoice').value; S.beep = $('sBeep').value;
+  S.cm = parseFloat($('sCm').value) || 0.905; S.units = $('sUnits').value; save(LS.settings, S);
+  if (tracker) tracker.cm = S.cm; toast('Settings saved'); refreshSetup();
+};
+$('btnRawToggle').onclick = () => { raw = raw ? null : ['t_sec,channel,hex']; $('btnRawToggle').textContent = raw ? 'Stop raw log' : 'Start raw log'; toast(raw ? 'Recording packets' : 'Stopped'); };
+$('btnRawSave').onclick = () => { if (!raw || raw.length < 2) return toast('Start the raw log and move the cable first'); shareFiles([[`raw-${Date.now()}.csv`, raw.join('\n'), 'text/csv']], 'Raw Bluetooth log'); };
+
+/* ---- boot ---- */
+if (session && session.sets.length) toast('Resumed your unfinished session');
+refreshSetup();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
