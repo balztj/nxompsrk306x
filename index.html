@@ -156,10 +156,16 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
   <!-- ===== WORKOUTS ===== -->
   <section id="v-workouts" class="view hidden">
     <div class="wrap" style="padding:0">
-      <div id="woFilters" class="grid3"><button data-f="all" class="primary">All</button><button data-f="office">Office</button><button data-f="hotel">Hotel</button></div>
-      <div id="woList" style="display:flex;flex-direction:column;gap:14px"></div>
-      <div id="woDetail" class="hidden" style="display:flex;flex-direction:column;gap:14px"></div>
-      <div id="woLib" style="display:flex;flex-direction:column;gap:14px"></div>
+      <div id="woTabs" class="grid2"><button data-t="workouts" class="primary">Workouts</button><button data-t="exercises">Exercises</button></div>
+      <div id="woPane" style="display:flex;flex-direction:column;gap:14px">
+        <div id="woFilters" class="grid3"><button data-f="all" class="primary">All</button><button data-f="office">Office</button><button data-f="hotel">Hotel</button></div>
+        <div id="woList" style="display:flex;flex-direction:column;gap:14px"></div>
+        <div id="woDetail" class="hidden" style="display:flex;flex-direction:column;gap:14px"></div>
+      </div>
+      <div id="exPane" class="hidden" style="display:flex;flex-direction:column;gap:10px">
+        <input id="exSearch" placeholder="Search exercises" autocomplete="off">
+        <div id="exPick" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
     </div>
   </section>
 
@@ -604,7 +610,7 @@ function show(v) {
   $('v-' + v).classList.remove('hidden');
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'history') renderHistory();
-  if (v === 'workouts') renderWorkouts();
+  if (v === 'workouts') setWoTab(woTab);
   if (v === 'summary') renderSummary();
   if (v === 'settings') fillSettings();
 }
@@ -1027,13 +1033,50 @@ function renderWorkouts() {
       <div class="grid2"><button data-open="${w.id}">See exercises</button><button class="primary" data-start="${w.id}">Start workout</button></div></div>`).join('');
   $('woList').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openWorkout(b.dataset.open));
   $('woList').querySelectorAll('[data-start]').forEach(b => b.onclick = () => startWorkout(b.dataset.start));
-  $('woDetail').classList.add('hidden'); $('woList').classList.remove('hidden'); $('woLib').classList.remove('hidden');
-  $('woLib').innerHTML = `<h2 style="margin:6px 0">All exercises</h2>` + Object.keys(EXERCISES).map(k => exCardHTML(k)).join('');
-  mountAnims($('woLib'));
+  $('woDetail').classList.add('hidden'); $('woList').classList.remove('hidden'); $('woFilters').classList.remove('hidden');
 }
+
+/* ---- exercises view: quick pick ---- */
+let woTab = 'workouts', exOpen = null, exArm = null;
+function setWoTab(t) {
+  woTab = t;
+  $('woTabs').querySelectorAll('button').forEach(b => b.classList.toggle('primary', b.dataset.t === t));
+  $('woPane').classList.toggle('hidden', t !== 'workouts'); $('exPane').classList.toggle('hidden', t !== 'exercises');
+  if (t === 'exercises') renderExercises(); else renderWorkouts();
+}
+function renderExercises() {
+  const q = $('exSearch').value.trim().toLowerCase();
+  const keys = Object.keys(EXERCISES).filter(k => !q || EXERCISES[k].name.toLowerCase().includes(q) || k.includes(q.replace(/\s+/g, '_')));
+  $('exPick').innerHTML = keys.length ? keys.map(k => {
+    const ex = EXERCISES[k];
+    return `<div class="card" style="gap:8px;padding:10px 12px">
+      <div class="row" style="justify-content:space-between;gap:8px">
+        <button data-peek="${k}" style="flex:1;text-align:left;border:0;padding:0;min-height:44px;background:none">
+          <b style="font-size:16px">${ex.name}</b><br><span class="mute" style="font-size:12px;font-weight:500">${ANCH[ex.anchor]}</span></button>
+        <button class="primary" data-use="${k}" style="flex:none;min-width:72px">Use</button>
+      </div>
+      ${exOpen === k ? `<div class="anim" data-ex="${k}" data-h="170px"></div>
+        <div class="mute" style="font-size:13px">${ex.attach}</div>
+        <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.45">${ex.cues.map(c => `<li>${c}</li>`).join('')}</ul>` : ''}
+    </div>`; }).join('') : '<div class="mute">No exercise matches.</div>';
+  $('exPick').querySelectorAll('[data-peek]').forEach(b => b.onclick = () => { exOpen = exOpen === b.dataset.peek ? null : b.dataset.peek; renderExercises(); });
+  $('exPick').querySelectorAll('[data-use]').forEach(b => b.onclick = () => useExercise(b.dataset.use));
+  mountAnims($('exPick'));
+}
+function useExercise(k) {
+  if (mode !== 'setup') return toast('Finish your current set first');
+  if (nextPlannedSet() && exArm !== k) { exArm = k; setTimeout(() => { if (exArm === k) exArm = null; }, 4000); return toast('A workout is loaded — tap Use again to switch to a free set'); }
+  exArm = null;
+  if (plan) { plan = null; save(LS.plan, null); }
+  $('fExercise').value = EXERCISES[k].name;
+  refreshSetup(); showSetupDemo(); show('train'); window.scrollTo(0, 0);
+  toast(`${EXERCISES[k].name} — set the knob and start`);
+}
+$('woTabs').querySelectorAll('button').forEach(b => b.onclick = () => setWoTab(b.dataset.t));
+$('exSearch').addEventListener('input', renderExercises);
 function openWorkout(id) {
   const w = WORKOUTS.find(x => x.id === id);
-  $('woList').classList.add('hidden'); $('woLib').classList.add('hidden'); $('woDetail').classList.remove('hidden');
+  $('woList').classList.add('hidden'); $('woFilters').classList.add('hidden'); $('woDetail').classList.remove('hidden');
   $('woDetail').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2>${w.name}</h2><span class="pill">${w.minutes} min</span></div><span class="mute">${w.why}</span>
     <div class="coach warn" style="font-size:14px">Knob settings are starting points. Adjust so rep 1 lands in the speed zone — the app records what you actually used.</div>
     ${w.equipment.includes('Door') ? `<div class="mute" style="font-size:13px">Door anchor safety: use a solid door that opens away from you, so pulling closes it into the frame. Lock it.</div>` : ''}
