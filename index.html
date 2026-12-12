@@ -28,6 +28,14 @@ label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mute
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border-radius:999px;padding:6px 10px;font-size:13px;font-weight:600;border:1px solid #333}
+.chip.fresh{background:#1F2A22;border-color:#2E4A38;color:#BFF0CF}
+.chip.recovering{background:#2E2A1C;border-color:#5A4E25;color:#F3E2A6}
+.chip.fatigued{background:#331E1E;border-color:#6A3030;color:#F5B8B8}
+.badge{border-radius:12px;padding:8px 10px;font-size:13px;font-weight:600;border:1px solid #333;color:#6B6B6B}
+.badge.got{border-color:var(--accent);color:#F5F5F5}
+.pr{padding:10px 12px;border-radius:12px;background:#2A2114;border:1px solid #7A5320;color:#FFD9A8;font-weight:700}
 .k{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em}
 .big{font-size:44px;font-weight:800;line-height:1}
 .huge{font-size:96px;font-weight:800;line-height:.9;color:var(--accent)}
@@ -90,6 +98,11 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
         </div>
         <datalist id="exList"></datalist>
         <div id="planNote" class="mute hidden"></div>
+        <div id="suggestBox" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+          <div class="row" style="justify-content:space-between;align-items:baseline"><span class="k">Suggested</span><span class="big" style="font-size:30px"><span id="sgLb"></span><span style="font-size:18px;color:#9A9A9A"> lb</span></span></div>
+          <div id="sgWhy" class="mute" style="font-size:13px"></div>
+          <button id="btnRecovery" class="small" style="min-height:40px">Recovery day: off</button>
+        </div>
         <div id="setupDemo" class="hidden" style="background:#161616;border-radius:12px;padding:10px"><div id="setupAnim"></div><div id="setupCues"></div></div>
         <div class="row" style="justify-content:space-between;align-items:baseline"><span class="k">Weight on the Air</span><span class="big"><span id="sLbs">–</span><span style="font-size:22px;color:#9A9A9A"> lb</span></span></div>
         <div id="knobCheck" class="coach hidden"></div>
@@ -126,6 +139,7 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
       </div>
 
       <div id="restCard" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+        <div id="rPR" class="hidden" style="display:flex;flex-direction:column;gap:6px"></div>
         <div class="card" style="align-items:center">
           <span class="k">Rest</span>
           <div class="ring">
@@ -178,6 +192,8 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
         <div class="stat"><span class="k">Work</span><span id="sumWork" class="v"></span></div>
         <div class="stat"><span class="k">Best power</span><span id="sumPow" class="v"></span></div>
       </div>
+      <div class="grid2"><div class="stat"><span class="k">Volume</span><span id="sumVol" class="v"></span><span class="mute" style="font-size:12px">lb × reps</span></div><div class="stat"><span class="k">Strength Score</span><span id="sumScore" class="v"></span><span id="sumScoreD" class="mute" style="font-size:12px"></span></div></div>
+      <div id="sumPRs" class="hidden" style="display:flex;flex-direction:column;gap:6px"></div>
       <div class="card"><table id="sumTable"></table></div>
       <div class="card">
         <label>How it felt (effort 1–10, notes)<input id="sumFeel" placeholder="e.g. 7/10, left shoulder tight on face pulls"></label>
@@ -214,6 +230,27 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
   <section id="v-history" class="view hidden">
     <div class="wrap" style="padding:0">
       <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:baseline"><h2>Strength Score</h2><span id="pScoreD" class="mute"></span></div>
+        <div class="huge" id="pScore">–</div>
+        <div class="grid3"><div class="stat"><span class="k">Upper</span><span id="pUp" class="v">–</span></div><div class="stat"><span class="k">Lower</span><span id="pLo" class="v">–</span></div><div class="stat"><span class="k">Core</span><span id="pCo" class="v">–</span></div></div>
+        <div id="pScoreBars" class="bars" style="height:110px"></div>
+        <span class="mute" style="font-size:12px">Estimated 1-rep max per move (from your speed at different knob settings when there's enough data, otherwise from knob × reps), added up per body region (isolation moves like curls count half). New moves add to it, and one light day won't drop it.</span>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:baseline"><h2>This week</h2><span id="pStreak" class="pill"></span></div>
+        <div class="row" style="justify-content:space-between"><span class="mute">Workouts</span><b id="pWeekN"></b></div>
+        <div class="meter"><div id="pWeekBar"></div></div>
+        <div class="row" style="justify-content:space-between"><span class="mute">Volume</span><b id="pWeekVol"></b></div>
+        <div id="pVolBars" class="bars" style="height:110px"></div>
+      </div>
+      <div class="card">
+        <h2>Muscle readiness</h2>
+        <div id="pReady" class="chips"></div>
+        <span class="mute" style="font-size:12px">From the sets you've logged in the last 4 days. Fatigued muscles take about 2 days to come back.</span>
+      </div>
+      <div class="card"><h2>Personal records</h2><div id="pPRs" style="display:flex;flex-direction:column;gap:6px"></div></div>
+      <div class="card"><div class="row" style="justify-content:space-between;align-items:baseline"><h2>Achievements</h2><span id="pAchN" class="mute"></span></div><div id="pAch" class="chips"></div></div>
+      <div class="card">
         <div class="row" style="justify-content:space-between"><h2>History</h2><span id="hCount" class="mute"></span></div>
         <label>Exercise<select id="hEx"></select></label>
         <div id="hBars" class="bars" style="height:170px"></div>
@@ -238,6 +275,7 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
         <label>Spoken coaching<select id="sVoice"><option value="every">After every rep</option><option value="cues">Only when off target</option><option value="off">Off</option></select></label>
         <label>Beeps<select id="sBeep"><option value="on">On</option><option value="off">Off</option></select></label>
         <label>Cable scale (cm per count)<input id="sCm" type="number" step="0.001" inputmode="decimal"></label>
+        <label>Weekly workout target<input id="sTarget" type="number" min="1" max="14" inputmode="numeric"></label>
         <label>Units for speed<select id="sUnits"><option value="ms">m/s</option><option value="fts">ft/s</option></select></label>
         <button id="btnSaveSettings" class="primary">Save</button>
       </div>
@@ -256,7 +294,7 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
   <button data-v="workouts">Workouts</button>
   <button data-v="summary">Session</button>
   <button data-v="plan">Plan</button>
-  <button data-v="history">History</button>
+  <button data-v="history">Progress</button>
   <button data-v="settings">Settings</button>
 </nav>
 <div id="toast"></div>
@@ -571,6 +609,167 @@ function solvePose(ex, p) {
 }
 function blendPose(a, b, t) { const o = {}; for (const k in a) o[k] = lerp(a[k], b[k] ?? a[k], t); return o; }
 
+
+/* ---- progress insights (Tonal-style), pure logic ---- */
+// muscles worked: p = primary, s = secondary; c = compound (counts double in Strength Score)
+const MUSCLES = {
+  seated_row: { p: ['back'], s: ['biceps', 'shoulders'], c: 1 },
+  face_pull: { p: ['shoulders'], s: ['back'], c: 0 },
+  lat_pulldown: { p: ['back'], s: ['biceps'], c: 1 },
+  chest_press: { p: ['chest'], s: ['triceps', 'shoulders'], c: 1 },
+  squat: { p: ['quads', 'glutes'], s: ['hamstrings', 'core'], c: 1 },
+  rdl: { p: ['hamstrings', 'glutes'], s: ['back', 'core'], c: 1 },
+  overhead_press: { p: ['shoulders'], s: ['triceps', 'core'], c: 1 },
+  bent_over_row: { p: ['back'], s: ['biceps', 'hamstrings'], c: 1 },
+  curl: { p: ['biceps'], s: [], c: 0 },
+  triceps_pushdown: { p: ['triceps'], s: [], c: 0 },
+  pallof_press: { p: ['core'], s: ['shoulders'], c: 0 },
+  woodchop: { p: ['core'], s: ['shoulders'], c: 0 },
+  split_squat: { p: ['quads', 'glutes'], s: ['hamstrings'], c: 1 },
+  glute_kickback: { p: ['glutes'], s: ['hamstrings'], c: 0 },
+};
+const MUSCLE_NAMES = { chest: 'Chest', back: 'Back', shoulders: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', core: 'Core', quads: 'Quads', glutes: 'Glutes', hamstrings: 'Hamstrings' };
+const REGION = { chest: 'upper', back: 'upper', shoulders: 'upper', biceps: 'upper', triceps: 'upper', core: 'core', quads: 'lower', glutes: 'lower', hamstrings: 'lower' };
+const MVT = 0.25;   // m/s at a 1-rep max (cable, concentric); used for the load-velocity estimate
+
+// estimated 1-rep max from one set: Epley on knob × reps (reps capped at 12 — beyond that it's endurance)
+function e1rmEpley(lb, reps) { if (!lb || !reps) return null; return lb * (1 + Math.min(reps, 12) / 30); }
+// load-velocity profile: [{lb, v}] (v = best of first 2 reps); needs 2+ loads and a falling line
+function e1rmLV(points) {
+  const loads = [...new Set(points.map(p => p.lb))];
+  if (points.length < 3 || loads.length < 2) return null;
+  const n = points.length, mx = points.reduce((a, p) => a + p.lb, 0) / n, my = points.reduce((a, p) => a + p.v, 0) / n;
+  let sxy = 0, sxx = 0, syy = 0; points.forEach(p => { sxy += (p.lb - mx) * (p.v - my); sxx += (p.lb - mx) ** 2; syy += (p.v - my) ** 2; });
+  if (!sxx || !syy) return null;
+  const b = sxy / sxx, a = my - b * mx, r = sxy / Math.sqrt(sxx * syy);
+  if (b >= 0 || r > -0.7) return null;
+  const est = (MVT - a) / b, top = Math.max(...loads);
+  return est > top && est < top * 2.5 ? { lb: est, slope: b, r } : null;
+}
+const setTopV = s => s.reps.length ? Math.max(...s.reps.slice(0, 2).map(r => r.mean)) : null;
+const setVolume = s => (s.knob || 0) * s.reps.length;
+
+// every finished set of an exercise, oldest first, with its session date
+function setsOf(sessions, ex) { const out = []; sessions.forEach(ss => ss.sets.forEach(s => { if (s.exercise === ex && s.reps.length) out.push({ date: ss.date, sid: ss.id, s }); })); return out; }
+
+// per-exercise e1RM as of a date: velocity profile over the last 60 days if it fits, else best Epley of recent sessions,
+// recency-weighted so one light day doesn't drop it (Tonal-style)
+function exerciseE1rm(sessions, ex, asOf) {
+  // a single session can't drop the estimate: take the best of this estimate and the ones as of the 2 sessions before
+  const t = asOf ? new Date(asOf).getTime() : Infinity;
+  const dates = [...new Set(setsOf(sessions, ex).filter(r => new Date(r.date).getTime() <= t).map(r => r.date))].sort();
+  const cur = exerciseE1rmRaw(sessions, ex, asOf); if (!cur) return null;
+  let best = cur;
+  dates.slice(-3, -1).forEach(d => { const e = exerciseE1rmRaw(sessions, ex, d); if (e && e.lb > best.lb) best = e; });
+  return best;
+}
+function exerciseE1rmRaw(sessions, ex, asOf) {
+  const t = asOf ? new Date(asOf).getTime() : Infinity;
+  const rows = setsOf(sessions, ex).filter(r => new Date(r.date).getTime() <= t && r.s.knob);
+  if (!rows.length) return null;
+  const recent = rows.filter(r => new Date(r.date).getTime() >= (isFinite(t) ? t : Date.now()) - 60 * 864e5);
+  const lv = e1rmLV(recent.map(r => ({ lb: r.s.knob, v: setTopV(r.s) })).filter(p => p.v));
+  if (lv) return { lb: lv.lb, method: 'velocity' };
+  const bySess = {}; rows.forEach(r => { const e = e1rmEpley(r.s.knob, r.s.reps.length); if (e && (!bySess[r.sid] || e > bySess[r.sid].e)) bySess[r.sid] = { e, date: r.date }; });
+  const list = Object.values(bySess).sort((a, b) => a.date.localeCompare(b.date)).slice(-5);
+  let wsum = 0, acc = 0; list.forEach((x, i) => { const w = Math.pow(1.6, i); wsum += w; acc += w * x.e; });
+  const best = Math.max(...list.map(x => x.e));
+  return { lb: Math.max(acc / wsum, best * 0.9), method: 'reps' };
+}
+
+// Strength Score: per body region, the sum of estimated maxes of the moves you've done (isolation moves count half); total = sum of regions
+function strengthScore(sessions, asOf) {
+  const reg = { upper: [], lower: [], core: [] };
+  Object.keys(MUSCLES).forEach(ex => {
+    const e = exerciseE1rm(sessions, ex, asOf); if (!e) return;
+    const m = MUSCLES[ex]; const r = REGION[m.p[0]];
+    reg[r].push({ ex, lb: e.lb, w: m.c ? 1 : 0.5, method: e.method });
+  });
+  const out = { total: 0, regions: {}, moves: [] };
+  Object.entries(reg).forEach(([r, list]) => {
+    const v = list.reduce((a, x) => a + x.w * x.lb, 0);
+    out.regions[r] = Math.round(v); out.total += Math.round(v); out.moves.push(...list);
+  });
+  return out;
+}
+function strengthHistory(sessions) { return sessions.map(s => ({ date: s.date, score: strengthScore(sessions, s.date).total })).filter(x => x.score > 0); }
+
+// PRs for a just-finished set, compared with everything before it
+function findPRs(prevSets, set) {
+  if (!set.reps.length) return [];
+  const prs = [], same = prevSets.filter(s => s.exercise === set.exercise && s.reps.length);
+  const first = !same.length;
+  const heavy = Math.max(0, ...same.map(s => s.knob || 0));
+  if (set.knob && set.knob > heavy && !first) prs.push({ kind: 'weight', text: `Heaviest ${prettyEx(set.exercise)}: ${set.knob} lb` });
+  const e = e1rmEpley(set.knob, set.reps.length), eBest = Math.max(0, ...same.map(s => e1rmEpley(s.knob, s.reps.length) || 0));
+  if (e && e > eBest * 1.005 && !first && !(set.knob > heavy)) prs.push({ kind: 'e1rm', text: `Best estimated max on ${prettyEx(set.exercise)}: ${Math.round(e)} lb` });
+  const atKnob = same.filter(s => s.knob === set.knob);
+  if (set.knob && atKnob.length && set.reps.length > Math.max(...atKnob.map(s => s.reps.length))) prs.push({ kind: 'reps', text: `Most reps at ${set.knob} lb: ${set.reps.length}` });
+  const pw = Math.max(0, ...set.reps.map(r => r.power || 0)), pwBest = Math.max(0, ...same.flatMap(s => s.reps.map(r => r.power || 0)));
+  if (pw && pw > pwBest * 1.02 && !first) prs.push({ kind: 'power', text: `Peak power on ${prettyEx(set.exercise)}: ${pw} W` });
+  return prs;
+}
+
+// suggested knob for the next time you do an exercise (progressive overload from your last session of it)
+function suggestKnob(sessions, ex, opts = {}) {
+  let last = null;
+  for (let i = sessions.length - 1; i >= 0 && !last; i--) { const m = sessions[i].sets.filter(s => s.exercise === ex && s.reps.length && s.knob); if (m.length) last = m; }
+  if (!last) return null;
+  const top = Math.max(...last.map(s => s.knob)), work = last.filter(s => s.knob === top);
+  const step = top < 20 || (MUSCLES[ex] && !MUSCLES[ex].c) ? 2.5 : 5;
+  const t = work[0].target || {};
+  const reps = work.map(s => s.reps.length), minReps = Math.min(...reps);
+  const firstV = work.map(setTopV), loss = Math.min(...work.map(s => setStats(s.reps).loss || 0));
+  let lb = top, why;
+  if (t.reps && minReps < t.reps - 1) { lb = top - step; why = `missed reps last time (${reps.join(', ')} of ${t.reps})`; }
+  else if (t.lo != null && Math.min(...firstV) < t.lo) { lb = top - step; why = `rep 1 was under the speed zone`; }
+  else if (t.hi != null && Math.min(...firstV) > t.hi) { lb = top + step; why = `you were above the speed zone`; }
+  else if ((t.reps ? minReps >= t.reps : minReps >= 8) && loss > -0.25) { lb = top + step; why = `hit ${reps.join(', ')} reps with speed to spare`; }
+  else why = `last time ${top} lb × ${reps.join(', ')} — hold and own it`;
+  if (opts.recovery) { lb = top * 0.8; why = 'recovery day: 80% of your usual'; }
+  lb = Math.max(5, Math.min(125, Math.round(lb * 2) / 2));
+  return { lb, last: top, why };
+}
+
+// muscle readiness 0–100 from the last 4 days of sets (hard sets, decaying over ~2 days)
+function muscleReadiness(sessions, at) {
+  const t = at ? new Date(at).getTime() : Date.now(), load = {};
+  Object.keys(MUSCLE_NAMES).forEach(m => load[m] = 0);
+  sessions.forEach(ss => { const h = (t - new Date(ss.date).getTime()) / 36e5; if (h < 0 || h > 96) return;
+    ss.sets.forEach(s => { const m = MUSCLES[s.exercise]; if (!m || !s.reps.length) return; const k = Math.exp(-h / 30) * Math.min(1.5, s.reps.length / 8);
+      m.p.forEach(x => load[x] += k); m.s.forEach(x => load[x] += k * 0.5); }); });
+  const out = {}; Object.entries(load).forEach(([m, l]) => { const r = Math.round(100 * Math.exp(-l / 3)); out[m] = { pct: r, state: r >= 85 ? 'fresh' : r >= 50 ? 'recovering' : 'fatigued' }; });
+  return out;
+}
+
+// weeks run Monday–Sunday; streak = consecutive weeks (ending this or last week) with at least one session
+function weekKey(d) { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+const dayOf = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+function weekly(sessions, target = 3, today = new Date()) {
+  const byWeek = {}; sessions.forEach(s => { const k = weekKey(s.date); (byWeek[k] = byWeek[k] || { n: 0, vol: 0 }); byWeek[k].n++; byWeek[k].vol += s.sets.reduce((a, x) => a + setVolume(x), 0); });
+  const thisWk = weekKey(today); let streak = 0; const d = dayOf(thisWk);
+  if (!byWeek[thisWk]) d.setDate(d.getDate() - 7);
+  while (byWeek[weekKey(d)]) { streak++; d.setDate(d.getDate() - 7); }
+  let best = 0, run = 0; const keys = Object.keys(byWeek).sort();
+  if (keys.length) { const w = dayOf(keys[0]); while (weekKey(w) <= thisWk) { run = byWeek[weekKey(w)] ? run + 1 : 0; best = Math.max(best, run); w.setDate(w.getDate() + 7); } }
+  const last8 = []; const w8 = dayOf(thisWk); w8.setDate(w8.getDate() - 49);
+  for (let i = 0; i < 8; i++) { const k = weekKey(w8); last8.push({ week: k, ...(byWeek[k] || { n: 0, vol: 0 }) }); w8.setDate(w8.getDate() + 7); }
+  return { thisWeek: byWeek[thisWk] || { n: 0, vol: 0 }, target, streak, best, last8 };
+}
+
+// milestones (badges)
+function achievements(sessions) {
+  const n = sessions.length, vol = sessions.reduce((a, s) => a + s.sets.reduce((b, x) => b + setVolume(x), 0), 0);
+  const prs = sessions.reduce((a, s) => a + s.sets.reduce((b, x) => b + ((x.prs || []).length), 0), 0);
+  const wk = weekly(sessions);
+  const list = [
+    ['First workout', n >= 1], ['10 workouts', n >= 10], ['25 workouts', n >= 25], ['50 workouts', n >= 50], ['100 workouts', n >= 100],
+    ['First PR', prs >= 1], ['10 PRs', prs >= 10],
+    ['10,000 lb lifted', vol >= 1e4], ['50,000 lb lifted', vol >= 5e4], ['100,000 lb lifted', vol >= 1e5],
+    ['4-week streak', wk.best >= 4], ['12-week streak', wk.best >= 12],
+  ];
+  return { vol, prs, list: list.map(([name, got]) => ({ name, got })) };
+}
 // CORE-END
 
 /* ================= APP ================= */
@@ -579,7 +778,7 @@ const LS = { sessions: 'repledger.sessions.v1', settings: 'repledger.settings.v1
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Storage full — export and back up your history'); } };
 
-const S = Object.assign({ pause: 2.5, voice: 'every', beep: 'on', cm: 0.905, units: 'ms' }, load(LS.settings, {}));
+const S = Object.assign({ pause: 2.5, voice: 'every', beep: 'on', cm: 0.905, units: 'ms', target: 3, recovery: false }, load(LS.settings, {}));
 let sessions = load(LS.sessions, []);
 let plan = load(LS.plan, null);          // {name, why, sets:[...], idx}
 let session = load(LS.current, null);    // in-progress session
@@ -703,7 +902,25 @@ function refreshSetup() {
   $('btnEndSession').classList.toggle('hidden', !session || mode !== 'setup');
   if (typeof showSetupDemo === 'function') showSetupDemo();
 }
+function setupExercise() {
+  const p = nextPlannedSet(); if (p) return p.exercise;
+  const hit = findEx($('fExercise').value || ''); return hit ? hit[0] : null;
+}
+function refreshSuggest() {
+  const box = $('suggestBox'), ex = mode === 'setup' ? setupExercise() : null;
+  const sg = ex ? suggestKnob(sessions.concat(session ? [session] : []), ex, { recovery: S.recovery }) : null;
+  if (!sg) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const p = nextPlannedSet();
+  $('sgLb').textContent = sg.lb;
+  $('sgWhy').textContent = (p && p.knob !== sg.lb ? `Plan says ${p.knob} lb. ` : '') + `Last time ${sg.last} lb — ${sg.why}.` + (curLbs != null && curLbs !== sg.lb ? ` Knob reads ${curLbs} lb.` : '');
+  $('btnRecovery').textContent = 'Recovery day: ' + (S.recovery ? 'on (80%)' : 'off');
+  $('btnRecovery').classList.toggle('primary', !!S.recovery);
+}
+$('btnRecovery').onclick = () => { S.recovery = !S.recovery; save(LS.settings, S); refreshSuggest(); };
+$('fExercise').addEventListener('input', () => refreshSuggest());
 function refreshKnobCheck() {
+  if (typeof refreshSuggest === 'function') refreshSuggest();
   const p = nextPlannedSet(), el = $('knobCheck');
   if (!p || mode !== 'setup' || curLbs == null) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden', 'warn', 'good');
@@ -773,7 +990,11 @@ function finishSet() {
   curSet.finished = new Date().toISOString();
   const lbsSeen = curSet.reps.map(r => r.lbs).filter(x => x != null);
   if (lbsSeen.length) { const cnt = {}; lbsSeen.forEach(x => cnt[x] = (cnt[x] || 0) + 1); curSet.knob = +Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]; }
-  if (curSet.reps.length) session.sets.push(curSet);
+  if (curSet.reps.length) {
+    const prev = sessions.flatMap(s => s.sets).concat(session.sets);
+    curSet.prs = findPRs(prev, curSet);
+    session.sets.push(curSet);
+  }
   if (plan && nextPlannedSet() && curSet.plannedKnob != null) { plan.idx++; save(LS.plan, plan); }
   persist();
   startRest(curSet);
@@ -789,6 +1010,10 @@ function startRest(set) {
   const st = setStats(set.reps);
   $('rStats').textContent = st.n ? `${st.n} reps · mean ${spd(st.mean)} · best ${spd(st.best)} · speed loss ${Math.round(st.loss * 100)}%${st.gap != null ? ` · ${st.gap.toFixed(1)} s between reps` : ''} · ${Math.round(st.work)} J` : 'No reps';
   $('rCoach').textContent = coachSet(set, previousSetLike(set));
+  const prs = set.prs || [];
+  $('rPR').classList.toggle('hidden', !prs.length);
+  $('rPR').innerHTML = prs.map(p => `<div class="pr">🏆 New PR · ${p.text}</div>`).join('');
+  if (prs.length) setTimeout(() => { beep(1200, 120); setTimeout(() => beep(1500, 160), 160); say('New personal record. ' + prs[0].text.replace(/:/, ',')); }, 900);
   const p = nextPlannedSet();
   $('rNext').textContent = p ? `Next: ${prettyEx(p.exercise)} · Set ${p.set} of ${p.of} · knob ${p.knob} lb` : (plan ? 'Plan complete — end the session or do a free set.' : 'Next: another free set, or end the session.');
   let total = set.rest || 90, end = performance.now() + total * 1000, warned = new Set();
@@ -847,6 +1072,12 @@ function renderBars(id, reps, tgt) {
 /* ---- summary ---- */
 let viewing = null;
 function trendFor(sess) {
+  const t = trendLine(sess), idx = sessions.indexOf(sess), upto = idx >= 0 ? sessions.slice(0, idx + 1) : sessions.concat([sess]);
+  const maxes = [...new Set(sess.sets.map(s => s.exercise))].map(ex => { const e = exerciseE1rm(upto, ex); return e ? `${prettyEx(ex)} ~${Math.round(e.lb)} lb (${e.method === 'velocity' ? 'from speed' : 'from reps'})` : null; }).filter(Boolean);
+  const sc = strengthScore(upto).total;
+  return [t, maxes.length ? `Estimated 1-rep max: ${maxes.join('; ')}.` : '', sc ? `Strength Score: ${sc}.` : ''].filter(Boolean).join('\n');
+}
+function trendLine(sess) {
   const ex = sess.sets[0] && sess.sets[0].exercise; if (!ex) return '';
   const prev = sessions.filter(s => s.id !== sess.id && s.date < sess.date && s.sets.some(x => x.exercise === ex)).slice(-3);
   if (!prev.length) return '';
@@ -868,6 +1099,16 @@ function renderSummary() {
   const byEx = {}; sess.sets.forEach(s => (byEx[s.exercise] = byEx[s.exercise] || []).push(s));
   $('sumTable').innerHTML = '<tr><th>Exercise</th><th>Sets</th><th>Knob</th><th>Reps</th><th>Speed</th><th>Loss</th></tr>' +
     Object.entries(byEx).map(([ex, sets]) => { const a = setStats(sets.flatMap(s => s.reps)); const w = Math.min(...sets.map(s => setStats(s.reps).loss || 0)); return `<tr><td>${prettyEx(ex)}</td><td>${sets.length}</td><td>${[...new Set(sets.map(s => s.knob))].join('/')} lb</td><td>${a.n}</td><td>${spd(a.mean)}</td><td>${Math.round(w * 100)}%</td></tr>`; }).join('');
+  const vol = sess.sets.reduce((a, x) => a + setVolume(x), 0);
+  $('sumVol').textContent = vol ? Math.round(vol).toLocaleString() : '–';
+  const idx = sessions.indexOf(sess), before = idx > 0 ? strengthScore(sessions.slice(0, idx)).total : 0;
+  const upto = idx >= 0 ? sessions.slice(0, idx + 1) : sessions.concat([sess]);
+  const sc = strengthScore(upto).total;
+  $('sumScore').textContent = sc || '–';
+  $('sumScoreD').textContent = sc && before ? (sc === before ? 'no change' : `${sc - before > 0 ? '+' : ''}${sc - before} this session`) : (sc ? 'first score' : '');
+  const prs = sess.sets.flatMap(x => x.prs || []);
+  $('sumPRs').classList.toggle('hidden', !prs.length);
+  $('sumPRs').innerHTML = prs.map(p => `<div class="pr">🏆 ${p.text}</div>`).join('');
   $('sumFeel').value = sess.feel || '';
   $('sumBrief').textContent = buildBrief(sess, trendFor(sess));
 }
@@ -900,7 +1141,30 @@ function checkPlan() {
 }
 
 /* ---- history ---- */
+function renderProgress() {
+  const sc = strengthScore(sessions), hist = strengthHistory(sessions);
+  $('pScore').textContent = sc.total || '–';
+  $('pUp').textContent = sc.regions.upper || '–'; $('pLo').textContent = sc.regions.lower || '–'; $('pCo').textContent = sc.regions.core || '–';
+  const h = hist.slice(-12), hmax = Math.max(1, ...h.map(x => x.score));
+  if (h.length >= 2) { const d = h[h.length - 1].score - h[0].score, p = Math.round(d / h[0].score * 100); $('pScoreD').textContent = `${d >= 0 ? '+' : ''}${p}% since ${new Date(h[0].date).toLocaleDateString()}`; } else $('pScoreD').textContent = '';
+  $('pScoreBars').innerHTML = h.length ? h.map((x, i) => `<div class="b"><span>${x.score}</span><i style="height:${x.score / hmax * 75}%;background:${i === h.length - 1 ? 'var(--accent)' : '#5A5A5A'}"></i><span>${new Date(x.date).getMonth() + 1}/${new Date(x.date).getDate()}</span></div>`).join('') : '<span class="mute" style="margin:auto">Do a few sets with the Air connected to get a score</span>';
+  const wk = weekly(sessions, S.target);
+  $('pStreak').textContent = `🔥 ${wk.streak}-week streak${wk.best > wk.streak ? ` · best ${wk.best}` : ''}`;
+  $('pWeekN').textContent = `${wk.thisWeek.n} of ${wk.target}`;
+  $('pWeekBar').style.width = Math.min(100, wk.thisWeek.n / wk.target * 100) + '%';
+  $('pWeekVol').textContent = Math.round(wk.thisWeek.vol).toLocaleString() + ' lb';
+  const vmax = Math.max(1, ...wk.last8.map(x => x.vol));
+  $('pVolBars').innerHTML = wk.last8.map((x, i) => { const d = dayOf(x.week); return `<div class="b"><span>${x.vol ? (x.vol / 1000).toFixed(1) + 'k' : ''}</span><i style="height:${Math.max(2, x.vol / vmax * 75)}%;background:${i === 7 ? 'var(--accent)' : '#5A5A5A'}"></i><span>${d.getMonth() + 1}/${d.getDate()}</span></div>`; }).join('');
+  const rd = muscleReadiness(sessions.concat(session ? [session] : []));
+  $('pReady').innerHTML = Object.entries(rd).sort((a, b) => a[1].pct - b[1].pct).map(([m, r]) => `<span class="chip ${r.state}">${MUSCLE_NAMES[m]} ${r.pct}%</span>`).join('');
+  const prs = []; sessions.slice().reverse().forEach(s => s.sets.forEach(x => (x.prs || []).forEach(p => prs.push({ d: s.date, ...p }))));
+  $('pPRs').innerHTML = prs.length ? prs.slice(0, 10).map(p => `<div class="row" style="justify-content:space-between;gap:8px"><span>🏆 ${p.text}</span><span class="mute" style="font-size:12px;flex:none">${new Date(p.d).toLocaleDateString()}</span></div>`).join('') : '<span class="mute">PRs show up here as you beat your heaviest set, best estimated max, most reps at a weight, or peak power.</span>';
+  const ach = achievements(sessions);
+  $('pAchN').textContent = `${ach.list.filter(a => a.got).length} of ${ach.list.length} · ${Math.round(ach.vol).toLocaleString()} lb lifted`;
+  $('pAch').innerHTML = ach.list.map(a => `<span class="badge ${a.got ? 'got' : ''}">${a.got ? '✓ ' : ''}${a.name}</span>`).join('');
+}
 function renderHistory() {
+  renderProgress();
   $('hCount').textContent = `${sessions.length} session${sessions.length === 1 ? '' : 's'}`;
   const ex = [...new Set(sessions.flatMap(s => s.sets.map(x => x.exercise)))];
   const sel = $('hEx'), cur = sel.value;
@@ -951,10 +1215,10 @@ async function shareFiles(list, title) {
 }
 
 /* ---- settings + raw log ---- */
-function fillSettings() { $('sPause').value = S.pause; $('sVoice').value = S.voice; $('sBeep').value = S.beep; $('sCm').value = S.cm; $('sUnits').value = S.units; }
+function fillSettings() { $('sTarget').value = S.target; $('sPause').value = S.pause; $('sVoice').value = S.voice; $('sBeep').value = S.beep; $('sCm').value = S.cm; $('sUnits').value = S.units; }
 $('btnSaveSettings').onclick = () => {
   S.pause = parseFloat($('sPause').value) || 0; S.voice = $('sVoice').value; S.beep = $('sBeep').value;
-  S.cm = parseFloat($('sCm').value) || 0.905; S.units = $('sUnits').value; save(LS.settings, S);
+  S.cm = parseFloat($('sCm').value) || 0.905; S.units = $('sUnits').value; S.target = Math.max(1, parseInt($('sTarget').value) || 3); save(LS.settings, S);
   if (tracker) tracker.cm = S.cm; toast('Settings saved'); refreshSetup();
 };
 $('btnRawToggle').onclick = () => { raw = raw ? null : ['t_sec,channel,hex']; $('btnRawToggle').textContent = raw ? 'Stop raw log' : 'Start raw log'; toast(raw ? 'Recording packets' : 'Stopped'); };
@@ -1029,6 +1293,7 @@ function renderWorkouts() {
       <div class="row" style="justify-content:space-between"><h2>${w.name}</h2><span class="pill">${w.where} · ${w.minutes} min</span></div>
       <span class="mute" style="font-size:14px">${w.why}</span>
       <span class="mute" style="font-size:13px">Needs: ${w.equipment}</span>
+      ${(() => { const rd = muscleReadiness(sessions); const tired = [...new Set(w.blocks.flatMap(b => (MUSCLES[b.exercise] || { p: [] }).p))].filter(m => rd[m] && rd[m].state === 'fatigued'); return tired.length ? `<span class="chip fatigued" style="align-self:flex-start">Still fatigued: ${tired.map(m => MUSCLE_NAMES[m]).join(', ')}</span>` : ''; })()}
       <div class="row" style="gap:6px">${w.blocks.map(b => `<span class="pill">${EXERCISES[b.exercise].name}</span>`).join('')}</div>
       <div class="grid2"><button data-open="${w.id}">See exercises</button><button class="primary" data-start="${w.id}">Start workout</button></div></div>`).join('');
   $('woList').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openWorkout(b.dataset.open));
@@ -1047,12 +1312,15 @@ function setWoTab(t) {
 function renderExercises() {
   const q = $('exSearch').value.trim().toLowerCase();
   const keys = Object.keys(EXERCISES).filter(k => !q || EXERCISES[k].name.toLowerCase().includes(q) || k.includes(q.replace(/\s+/g, '_')));
+  const all = sessions.concat(session ? [session] : []), rd = muscleReadiness(all), sgs = {};
+  keys.forEach(k => sgs[k] = suggestKnob(all, k, { recovery: S.recovery }));
+  const tired = k => (MUSCLES[k] || { p: [] }).p.some(m => rd[m] && rd[m].state === 'fatigued');
   $('exPick').innerHTML = keys.length ? keys.map(k => {
     const ex = EXERCISES[k];
     return `<div class="card" style="gap:8px;padding:10px 12px">
       <div class="row" style="justify-content:space-between;gap:8px">
         <button data-peek="${k}" style="flex:1;text-align:left;border:0;padding:0;min-height:44px;background:none">
-          <b style="font-size:16px">${ex.name}</b><br><span class="mute" style="font-size:12px;font-weight:500">${ANCH[ex.anchor]}</span></button>
+          <b style="font-size:16px">${ex.name}</b><br><span class="mute" style="font-size:12px;font-weight:500">${ANCH[ex.anchor]}${sgs[k] ? ` · <span style="color:var(--accent)">try ${sgs[k].lb} lb</span>` : ''}${tired(k) ? ' · <span style="color:#F5B8B8">muscles still fatigued</span>' : ''}</span></button>
         <button class="primary" data-use="${k}" style="flex:none;min-width:72px">Use</button>
       </div>
       ${exOpen === k ? `<div class="anim" data-ex="${k}" data-h="170px"></div>
