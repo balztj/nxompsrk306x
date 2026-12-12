@@ -170,11 +170,19 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
   <!-- ===== WORKOUTS ===== -->
   <section id="v-workouts" class="view hidden">
     <div class="wrap" style="padding:0">
-      <div id="woTabs" class="grid2"><button data-t="workouts" class="primary">Workouts</button><button data-t="exercises">Exercises</button></div>
+      <div id="woTabs" class="grid3"><button data-t="workouts" class="primary">Workouts</button><button data-t="exercises">Exercises</button><button data-t="games">Games</button></div>
       <div id="woPane" style="display:flex;flex-direction:column;gap:14px">
         <div id="woFilters" class="grid3"><button data-f="all" class="primary">All</button><button data-f="office">Office</button><button data-f="hotel">Hotel</button></div>
         <div id="woList" style="display:flex;flex-direction:column;gap:14px"></div>
         <div id="woDetail" class="hidden" style="display:flex;flex-direction:column;gap:14px"></div>
+      </div>
+      <div id="gPane" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+        <div class="card" style="gap:8px">
+          <label>Exercise for games<select id="gEx"></select></label>
+          <span id="gKnob" class="mute" style="font-size:13px"></span>
+          <span class="mute" style="font-size:13px">Every game is played by pulling the cable. With the Air connected, the reps are saved to today's session; without it, drag on the screen to practise.</span>
+        </div>
+        <div id="gList" style="display:flex;flex-direction:column;gap:14px"></div>
       </div>
       <div id="exPane" class="hidden" style="display:flex;flex-direction:column;gap:10px">
         <input id="exSearch" placeholder="Search exercises" autocomplete="off">
@@ -300,6 +308,11 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
   </section>
 </div>
 
+<div id="gameStage" class="hidden" style="position:fixed;inset:0;z-index:50;background:#141414;display:flex;flex-direction:column">
+  <div class="row" style="height:64px;padding:0 12px;justify-content:space-between;align-items:center;gap:8px"><b id="gName"></b><span id="gHud" class="mute" style="font-size:13px;flex:1;text-align:center"></span><button id="gQuit" class="small" style="min-height:40px">Quit</button></div>
+  <canvas id="gameCanvas" style="touch-action:none;display:block"></canvas>
+  <div id="gResult" class="hidden" style="position:absolute;inset:64px 0 0 0;background:rgba(20,20,20,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center"></div>
+</div>
 <nav>
   <button data-v="train" class="on">Train</button>
   <button data-v="workouts">Workouts</button>
@@ -876,6 +889,7 @@ function onPacket(kind, dv) {
   if (kind === 'status') { const st = decodeStatus(b); if (st) setLbs(st.lbs); return; }
   const m = decodeMotion(b); if (!m) return;
   lastPos = m.pos;
+  if (game) { gameFeed(t, m); return; }
   if (mode === 'live') {
     tracker.motion(t, m);
     if (setMinPos == null || m.pos < setMinPos) setMinPos = m.pos;
@@ -1204,7 +1218,7 @@ function renderWho() {
 $('pWho').querySelectorAll('button').forEach(b => b.onclick = () => { who = b.dataset.w; renderHistory(); window.scrollTo(0, 0); });
 function sendMine() {
   if (!S.name) { toast('Add your name in Settings first, so she knows whose file it is'); show('settings'); return; }
-  const data = { schema: 'rep-ledger.share/v1', name: S.name, updated: new Date().toISOString(), sessions };
+  const data = { schema: 'rep-ledger.share/v1', name: S.name, updated: new Date().toISOString(), sessions, games: gameRuns.filter(r => !r.practice) };
   const slug = S.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   shareFiles([[`rep-ledger-${slug}.json`, JSON.stringify(data), 'application/json']], `${S.name}'s workout progress`);
 }
@@ -1216,7 +1230,7 @@ $('partnerFile').onchange = async e => {
     if (d.schema !== 'rep-ledger.share/v1' || !Array.isArray(d.sessions)) throw new Error('not a share file');
     if (S.name && d.name && d.name.toLowerCase() === S.name.toLowerCase()) return toast("That's your own file — load hers instead");
     if (partner && partner.updated && d.updated < partner.updated) return toast('That file is older than the one already loaded');
-    partner = { name: d.name || 'Partner', updated: d.updated || new Date().toISOString(), sessions: d.sessions };
+    partner = { name: d.name || 'Partner', updated: d.updated || new Date().toISOString(), sessions: d.sessions, games: Array.isArray(d.games) ? d.games : [] };
     save(LS.partner, partner); who = 'partner'; renderHistory(); toast(`Loaded ${partner.name}'s progress — ${partner.sessions.length} sessions`);
   } catch { toast("That isn't a Rep Ledger progress file"); }
 };
@@ -1366,8 +1380,8 @@ let woTab = 'workouts', exOpen = null, exArm = null;
 function setWoTab(t) {
   woTab = t;
   $('woTabs').querySelectorAll('button').forEach(b => b.classList.toggle('primary', b.dataset.t === t));
-  $('woPane').classList.toggle('hidden', t !== 'workouts'); $('exPane').classList.toggle('hidden', t !== 'exercises');
-  if (t === 'exercises') renderExercises(); else renderWorkouts();
+  $('woPane').classList.toggle('hidden', t !== 'workouts'); $('exPane').classList.toggle('hidden', t !== 'exercises'); $('gPane').classList.toggle('hidden', t !== 'games');
+  if (t === 'exercises') renderExercises(); else if (t === 'games') renderGames(); else renderWorkouts();
 }
 function renderExercises() {
   const q = $('exSearch').value.trim().toLowerCase();
@@ -1441,6 +1455,412 @@ function showLiveDemo(name) {
   $('liveCue').textContent = hit[1].cues[1];
 }
 $('fExercise').addEventListener('input', showSetupDemo);
+
+
+/* ===================== GAMES ===================== */
+// Every game is driven by how far the cable is out (0 = at rest, 1 = your full pull).
+// With the Air connected, reps are logged to your session like a normal set; without it, drag on the screen to practise.
+const GAMES = [
+  { id: 'skyhop', name: 'Sky Hop', icon: '✈️', lower: false, unit: 'pts', len: '75 s',
+    pitch: 'Your pull is the plane’s altitude. Thread the gaps, grab the stars at full stretch and the bottom. Three hits and you’re down.',
+    tip: 'Light–moderate weight. Rewards full range and control on the way back in.' },
+  { id: 'striker', name: 'High Striker', icon: '🔔', lower: false, unit: 'rings', len: 'to failure',
+    pitch: 'Carnival hammer. Every pull launches the puck by your power. Ring the bell and it moves 7% higher. Three misses, you’re out.',
+    tip: 'Moderate weight, explode every rep. Scored against your own warm-up, so it’s fair across people.' },
+  { id: 'drag', name: 'Drag Race', icon: '🏁', lower: true, unit: 's', len: '15 m of cable',
+    pitch: 'Pull 15 metres of cable as fast as you can. Race your best run and her best run as ghost cars. Jump the green light and you eat a penalty.',
+    tip: 'Pick a weight and stick with it — ghosts are matched to the same exercise and weight.' },
+  { id: 'beat', name: 'Beat Pull', icon: '🥁', lower: false, unit: 'pts', len: '60 s',
+    pitch: 'Rhythm game. Hit full extension right on the beat. Perfects build a combo multiplier; the tempo climbs every 8 beats.',
+    tip: 'Teaches tempo and full range. Any weight.' },
+  { id: 'laser', name: 'Laser Lock', icon: '🎯', lower: false, unit: 'pts', len: '50 s',
+    pitch: 'A laser band drifts up and down. Hold the cable inside it. Stay locked on to grow your multiplier; the band narrows as you go.',
+    tip: 'Holds under tension at every length — sneaky hard. Moderate weight.' },
+];
+LS.games = 'repledger.games.v1';
+let gameRuns = load(LS.games, []);          // [{g, score, date, ex, knob, practice, trace?}]
+let game = null;                             // the running game
+
+const better = (g, a, b) => GAMES.find(x => x.id === g).lower ? a < b : a > b;
+function bestRun(runs, g, ex, knob) {
+  let best = null;
+  runs.filter(r => r.g === g && !r.practice && (!ex || r.ex === ex) && (knob == null || r.knob == null || Math.abs(r.knob - knob) <= 2.5))
+      .forEach(r => { if (!best || better(g, r.score, best.score)) best = r; });
+  return best;
+}
+const fmtScore = (g, v) => v == null ? '–' : (g === 'drag' ? v.toFixed(2) + ' s' : Math.round(v) + (g === 'striker' ? ' rings' : ''));
+
+/* ---- games pane ---- */
+function renderGames() {
+  const sel = $('gEx'), cur = sel.value || 'seated_row';
+  sel.innerHTML = Object.keys(EXERCISES).map(k => `<option value="${k}">${EXERCISES[k].name}</option>`).join('');
+  sel.value = EXERCISES[cur] ? cur : 'seated_row';
+  const ex = sel.value, pr = partner && partner.games ? partner.games : [];
+  $('gKnob').textContent = curLbs != null ? `Knob ${curLbs} lb` : (connected ? 'Knob –' : 'Not connected: practise by dragging');
+  $('gList').innerHTML = GAMES.map(G => {
+    const mine = bestRun(gameRuns, G.id, G.id === 'drag' ? ex : null, G.id === 'drag' ? curLbs : null);
+    const hers = bestRun(pr, G.id, G.id === 'drag' ? ex : null, G.id === 'drag' ? curLbs : null);
+    return `<div class="card" style="gap:8px">
+      <div class="row" style="justify-content:space-between"><h2>${G.icon} ${G.name}</h2><span class="pill">${G.len}</span></div>
+      <span style="font-size:15px;line-height:1.45">${G.pitch}</span>
+      <span class="mute" style="font-size:13px">${G.tip}</span>
+      <div class="grid2"><div class="stat"><span class="k">Your best</span><span class="v" style="font-size:22px">${fmtScore(G.id, mine && mine.score)}</span></div>
+        <div class="stat"><span class="k">${partner ? partnerName() + '’s best' : 'Partner’s best'}</span><span class="v" style="font-size:22px">${fmtScore(G.id, hers && hers.score)}</span></div></div>
+      <button class="primary" data-play="${G.id}">Play</button></div>`;
+  }).join('');
+  $('gList').querySelectorAll('[data-play]').forEach(b => b.onclick = () => startGame(b.dataset.play));
+}
+
+/* ---- input: cable or touch ---- */
+function gameFeed(t, m) {              // called from onPacket for every motion packet
+  if (!game) return;
+  game.tracker.motion(t, m);
+  game.rawCm(m.pos * S.cm, performance.now());
+}
+
+/* ---- engine ---- */
+function startGame(id) {
+  if (mode !== 'setup') return toast('Finish your current set first');
+  const G = GAMES.find(g => g.id === id), ex = $('gEx').value;
+  const practice = !connected;
+  const stage = $('gameStage'); stage.classList.remove('hidden');
+  const cv = $('gameCanvas'), ctx = cv.getContext('2d');
+  const fit = () => { const r = devicePixelRatio || 1; cv.width = innerWidth * r; cv.height = (innerHeight - 64) * r; cv.style.width = innerWidth + 'px'; cv.style.height = (innerHeight - 64) + 'px'; ctx.setTransform(r, 0, 0, r, 0, 0); };
+  fit(); addEventListener('resize', fit);
+  const W = () => innerWidth, H = () => innerHeight - 64;
+  game = {
+    G, id, ex, practice, knob: curLbs ?? (practice ? 20 : null), reps: [], over: false, score: 0, started: new Date().toISOString(),
+    rest: null, top: null, range: null, cm: null, n: 0, nSm: 0, hist: [], pulls: [], phase: 'count', tStart: performance.now(), t: 0,
+    tracker: new RepTracker(S.cm, r => game && game.reps.push(r)), fit,
+  };
+  if (!practice && curLbs != null) game.tracker.status(curLbs);
+  // position → normalised 0..1, rest = lowest seen, range = calibrated full pull
+  game.rawCm = (cm, now) => {
+    const g = game; if (!g) return;
+    if (g.rest == null || cm < g.rest) g.rest = cm;
+    const out = cm - g.rest;
+    if (g.phase === 'count') g.top = Math.max(g.top || 0, out);
+    g.cm = out;
+    const range = g.range || Math.max(30, g.top || 0);
+    g.n = Math.max(0, Math.min(1.08, out / range));
+    g.hist.push([now, out]); if (g.hist.length > 400) g.hist.splice(0, 200);
+    detectPull(g, now);
+  };
+  // touch practice: finger height = cable out (bottom = rest, top = 60 cm)
+  let touching = false;
+  const onPtr = e => { if (!game || !game.practice) return; const y = e.clientY - cv.getBoundingClientRect().top; game.rawCm(Math.max(0, Math.min(1, 1 - y / H())) * 60, performance.now()); };
+  cv.onpointerdown = e => { touching = true; cv.setPointerCapture(e.pointerId); onPtr(e); };
+  cv.onpointermove = e => { if (touching) onPtr(e); };
+  cv.onpointerup = () => { touching = false; if (game && game.practice) game.rawCm(0, performance.now()); };
+  if (practice) game.rawCm(0, performance.now());
+  $('gQuit').onclick = () => endGame(true);
+  $('gName').textContent = `${G.icon} ${G.name}`;
+  game.mode = GMODES[id](game, W, H);
+  if (wakeLock == null && navigator.wakeLock) navigator.wakeLock.request('screen').then(l => wakeLock = l).catch(() => {});
+  say(practice ? `${G.name}. Practice mode. Drag on the screen.` : `${G.name}. Pull all the way out once to calibrate.`, true);
+  let last = performance.now();
+  const frame = now => {
+    if (!game) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const g = game;
+    if (g.phase === 'count') {
+      const left = 5 - (now - g.tStart) / 1000;
+      if (left <= 0) { g.range = Math.max(practice ? 50 : 25, g.top || 0) * 0.92; g.phase = 'play'; g.t0 = now; beep(1000, 220); g.mode.begin && g.mode.begin(now); }
+      drawCountdown(ctx, W(), H(), Math.ceil(left), g);
+      if (left > 0 && Math.ceil(left) !== g._lastC) { g._lastC = Math.ceil(left); beep(600, 80); }
+    } else if (g.phase === 'play') {
+      g.t = (now - g.t0) / 1000;
+      g.mode.update(dt, now);
+      g.mode.draw(ctx, W(), H(), now);
+      $('gHud').textContent = g.mode.hud();
+      if (g.over) finishGame();
+    }
+    if (game && game.phase !== 'done') requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+// pull detection shared by games: rise from <25% to >70% = a pull; reports speed, power and the time it crossed 75%
+function detectPull(g, now) {
+  if (g.phase !== 'play') return;
+  if (!g.pstate) g.pstate = 'ready';
+  if (g.pstate === 'ready' && g.n < 0.25) { g.pLowT = now; g.pLowCm = g.cm; }
+  if (g.n >= 0.75 && g.pstate === 'ready' && g.pLowT != null) { g.pstate = 'up'; g.hitT = now; g.mode.onCross && g.mode.onCross(now); }
+  if (g.pstate === 'up') {
+    if (g.cm > (g.pPeak || 0)) { g.pPeak = g.cm; g.pPeakT = now; }
+    if (g.n < 0.45) {
+      const dur = Math.max(0.15, (g.pPeakT - g.pLowT) / 1000), dist = (g.pPeak - g.pLowCm) / 100;
+      const v = dist / dur, lb = g.knob || 20;
+      const pull = { t: now, v, power: Math.round(lb * 4.448 * v), rom: g.pPeak - g.pLowCm };
+      g.pulls.push(pull); g.mode.onPull && g.mode.onPull(pull);
+      g.pstate = 'ready'; g.pPeak = 0; g.pLowT = null;
+    }
+  }
+}
+function drawCountdown(ctx, w, h, n, g) {
+  ctx.fillStyle = '#141414'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#FF7A2F'; ctx.font = '800 120px system-ui'; ctx.textAlign = 'center'; ctx.fillText(n, w / 2, h / 2);
+  ctx.fillStyle = '#DDD'; ctx.font = '600 20px system-ui';
+  ctx.fillText(g.practice ? 'Practice: drag up and down on the screen' : 'Pull all the way out once to calibrate', w / 2, h / 2 + 60);
+  if (!g.practice) { ctx.fillStyle = '#9A9A9A'; ctx.font = '500 16px system-ui'; ctx.fillText(`Full pull so far: ${Math.round(g.top || 0)} cm`, w / 2, h / 2 + 92); }
+  drawGauge(ctx, w, h, g.n);
+}
+function drawGauge(ctx, w, h, n) {                // cable-out bar on the right edge
+  ctx.fillStyle = '#2A2A2A'; ctx.fillRect(w - 14, 10, 8, h - 20);
+  ctx.fillStyle = '#FF7A2F'; const y = (h - 20) * Math.min(1, n); ctx.fillRect(w - 14, h - 10 - y, 8, y);
+}
+function finishGame() {
+  const g = game; if (!g || g.phase === 'done') return;
+  g.phase = 'done';
+  const score = g.mode.final ? g.mode.final() : g.score;
+  const prevBest = bestRun(gameRuns, g.id, g.id === 'drag' ? g.ex : null, g.id === 'drag' ? g.knob : null);
+  const hers = bestRun(partner && partner.games || [], g.id, g.id === 'drag' ? g.ex : null, g.id === 'drag' ? g.knob : null);
+  const run = { g: g.id, score, date: new Date().toISOString(), ex: g.ex, knob: g.knob, practice: g.practice };
+  if (g.mode.trace) run.trace = g.mode.trace();
+  const valid = !(g.id === 'drag' && !g.mode.finished);
+  if (valid) { gameRuns.push(run); if (gameRuns.length > 400) gameRuns = gameRuns.slice(-400); save(LS.games, gameRuns); }
+  // log the reps as a set so the workout counts (volume, PRs, Strength Score)
+  let logged = 0;
+  if (!g.practice && g.reps.length) {
+    if (!session) session = { id: Date.now().toString(36), date: new Date().toISOString(), plan: null, sets: [], feel: '' };
+    const set = { exercise: g.ex, set: session.sets.filter(s => s.exercise === g.ex).length + 1, knob: g.knob, target: {}, reps: g.reps, ended: 'game', game: g.id, score, started: g.started, finished: new Date().toISOString() };
+    set.prs = findPRs(sessions.flatMap(s => s.sets).concat(session.sets), set);
+    session.sets.push(set); persist(); logged = g.reps.length;
+  }
+  const isBest = valid && !g.practice && (g.G.lower || score > 0) && (!prevBest || better(g.id, score, prevBest.score));
+  const beatHer = hers && valid && better(g.id, score, hers.score);
+  $('gResult').classList.remove('hidden');
+  $('gResult').innerHTML = `<div style="font-size:15px;color:#9A9A9A">${g.G.icon} ${g.G.name}${g.practice ? ' · practice' : ''}</div>
+    <div class="huge" style="font-size:72px">${valid ? fmtScore(g.id, score) : 'DNF'}</div>
+    ${isBest ? '<div class="pr">🏆 New personal best!</div>' : prevBest ? `<div class="mute">Your best: ${fmtScore(g.id, prevBest.score)}</div>` : ''}
+    ${hers ? `<div class="${beatHer ? 'pr' : 'mute'}">${beatHer ? '🔥 You beat ' + partnerName() + '’s best (' + fmtScore(g.id, hers.score) + ')' : partnerName() + '’s best: ' + fmtScore(g.id, hers.score)}</div>` : ''}
+    <div class="mute" style="font-size:14px">${g.mode.summary ? g.mode.summary() : ''}</div>
+    <div class="mute" style="font-size:14px">${g.practice ? 'Practice runs don’t count toward records. Connect the Air to play for real.' : logged ? `${logged} reps at ${g.knob ?? '–'} lb logged to today’s session.` : 'No reps were logged.'}</div>
+    <div class="grid2" style="width:100%"><button id="gAgain" class="primary">Play again</button><button id="gDone">Done</button></div>`;
+  say(isBest ? 'New personal best!' : beatHer ? 'You beat ' + partnerName() : 'Game over.', true);
+  if (isBest || beatHer) { beep(1200, 120); setTimeout(() => beep(1600, 200), 150); }
+  $('gAgain').onclick = () => { const id = g.id; closeStage(); startGame(id); };
+  $('gDone').onclick = () => { closeStage(); renderGames(); refreshSetup(); };
+}
+function endGame(quit) { if (!game) return; if (game.phase === 'play' && !quit) return finishGame(); if (game.phase === 'play' && game.t > 5) { game.over = true; game.quit = true; finishGame(); return; } closeStage(); renderGames(); }
+function closeStage() { removeEventListener('resize', game && game.fit); game = null; $('gameStage').classList.add('hidden'); $('gResult').classList.add('hidden'); $('gHud').textContent = ''; }
+
+/* ---- the five games ---- */
+const C = { bg: '#141414', ink: '#F5F5F5', mute: '#6B6B6B', acc: '#FF7A2F', blue: '#4FB3D9', good: '#5BD68A', bad: '#F06060' };
+function text(ctx, s, x, y, size = 18, col = C.ink, weight = 700, align = 'center') { ctx.fillStyle = col; ctx.font = `${weight} ${size}px system-ui`; ctx.textAlign = align; ctx.fillText(s, x, y); }
+
+const GMODES = {
+  skyhop(g, W, H) {
+    const st = { obs: [], nextT: 1.2, y: 0.1, hearts: 3, inv: 0, pts: 0, stars: 0, passed: 0, flash: 0 };
+    const DUR = 75;
+    return {
+      update(dt) {
+        if (g.t >= DUR) { g.over = true; return; }
+        const w = W(), h = H(), speed = w * (0.26 + 0.2 * g.t / DUR);
+        st.y += (g.n - st.y) * Math.min(1, dt * 12);
+        st.nextT -= dt;
+        if (st.nextT <= 0) { const gap = 0.36 - 0.12 * g.t / DUR, c = 0.12 + gap / 2 + Math.random() * (0.84 - gap); st.obs.push({ x: w + 40, c, gap, star: Math.random() < 0.45 ? (Math.random() < 0.5 ? c + gap * 0.32 : c - gap * 0.32) : null, hit: false, passed: false }); st.nextT = 2.4 - 0.9 * g.t / DUR; }
+        const px = w * 0.25, py = h - 40 - st.y * (h - 80);
+        st.obs.forEach(o => {
+          o.x -= speed * dt;
+          const top = h - 40 - (o.c + o.gap / 2) * (h - 80), bot = h - 40 - (o.c - o.gap / 2) * (h - 80);
+          if (Math.abs(o.x - px) < 34 && !o.hit && st.inv <= 0 && (py - 16 < top || py + 16 > bot)) { o.hit = true; st.hearts--; st.inv = 1.2; st.flash = 0.3; beep(180, 250); if (st.hearts <= 0) g.over = true; }
+          if (o.star != null) { const sy = h - 40 - o.star * (h - 80); if (Math.hypot(o.x - px, sy - py) < 30) { o.star = null; st.stars++; st.pts += 2; beep(1500, 90); } }
+          if (!o.passed && o.x < px - 34) { o.passed = true; if (!o.hit) { st.passed++; st.pts++; beep(900, 60); } }
+        });
+        st.obs = st.obs.filter(o => o.x > -60); st.inv -= dt; st.flash -= dt;
+      },
+      draw(ctx, w, h) {
+        const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#16223A'); sky.addColorStop(1, '#1C1712'); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+        if (st.flash > 0) { ctx.fillStyle = 'rgba(240,96,96,.25)'; ctx.fillRect(0, 0, w, h); }
+        st.obs.forEach(o => {
+          const top = h - 40 - (o.c + o.gap / 2) * (h - 80), bot = h - 40 - (o.c - o.gap / 2) * (h - 80);
+          ctx.fillStyle = o.hit ? '#5A2A2A' : '#2F6B4A'; ctx.fillRect(o.x - 26, 0, 52, top); ctx.fillRect(o.x - 26, bot, 52, h - bot);
+          ctx.fillStyle = '#3E8C60'; ctx.fillRect(o.x - 30, top - 14, 60, 14); ctx.fillRect(o.x - 30, bot, 60, 14);
+          if (o.star != null) text(ctx, '⭐', o.x, h - 40 - o.star * (h - 80) + 10, 28);
+        });
+        const px = w * 0.25, py = h - 40 - st.y * (h - 80);
+        if (st.inv <= 0 || Math.floor(st.inv * 10) % 2) text(ctx, '✈️', px, py + 12, 40);
+        text(ctx, String(st.pts), w / 2, 70, 56, C.ink, 800);
+        text(ctx, '❤️'.repeat(Math.max(0, st.hearts)), 16, 34, 22, C.ink, 700, 'left');
+        text(ctx, `${Math.max(0, Math.ceil(DUR - g.t))} s`, w - 24, 34, 18, C.mute, 700, 'right');
+        drawGauge(ctx, w, h, g.n);
+      },
+      hud: () => `${st.pts} pts · ${st.passed} gaps · ${st.stars} ⭐`,
+      final: () => st.pts,
+      summary: () => `${st.passed} gaps cleared, ${st.stars} stars, ${3 - Math.max(0, st.hearts)} hits.`,
+    };
+  },
+
+  striker(g, W, H) {
+    const st = { warm: [], target: null, rings: 0, misses: 0, puck: 0, puckT: 0, puckMax: 0, last: null, ring: 0, msg: 'Warm-up: 2 hard pulls' };
+    return {
+      onPull(p) {
+        if (g.over) return;
+        st.last = p; st.puckMax = st.target ? Math.min(1.08, p.power / st.target) : Math.min(0.9, p.power / Math.max(1, ...st.warm.map(x => x.power), p.power)); st.puckT = 0;
+        if (!st.target) { st.warm.push(p); if (st.warm.length === 2) { st.target = 0.92 * (st.warm[0].power + st.warm[1].power) / 2; st.msg = `Ring it: ${Math.round(st.target)} W`; say('Go. Ring the bell.'); } else st.msg = 'One more warm-up pull'; return; }
+        if (p.power >= st.target) { st.rings++; st.ring = 0.8; st.target *= 1.07; st.msg = `DING! Next: ${Math.round(st.target)} W`; beep(1320, 120); setTimeout(() => beep(1760, 260), 110); }
+        else { st.misses++; st.msg = `${Math.round(p.power)} W — short by ${Math.round(st.target - p.power)}. ${3 - st.misses} left`; beep(220, 200); if (st.misses >= 3) setTimeout(() => g.over = true, 1200); }
+        if (g.pulls.length >= 45) setTimeout(() => g.over = true, 1200);
+      },
+      update(dt) { st.puckT += dt; const k = st.puckT / 0.45; st.puck = k < 1 ? st.puckMax * Math.sin(k * Math.PI / 2) : Math.max(0, st.puckMax * (1 - (k - 1) * 1.6)); st.ring -= dt; },
+      draw(ctx, w, h) {
+        ctx.fillStyle = C.bg; ctx.fillRect(0, 0, w, h);
+        const x = w / 2, top = 110, bot = h - 60, ht = bot - top;
+        ctx.fillStyle = '#2A2A2A'; ctx.fillRect(x - 14, top, 28, ht);
+        for (let i = 1; i < 10; i++) { ctx.fillStyle = '#3A3A3A'; ctx.fillRect(x - 24, bot - ht * i / 10, 48, 2); }
+        text(ctx, '🔔', x, top - 4, st.ring > 0 ? 64 : 52);
+        if (st.ring > 0) { ctx.strokeStyle = 'rgba(255,200,80,' + st.ring + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, top - 22, 50 + (0.8 - st.ring) * 60, 0, Math.PI * 2); ctx.stroke(); }
+        const py = bot - ht * Math.min(1.02, st.puck);
+        ctx.fillStyle = st.puckMax >= 1 ? '#FFC850' : C.acc; ctx.beginPath(); ctx.arc(x, py, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#5A4630'; ctx.fillRect(x - 70, bot, 140, 22);
+        text(ctx, String(st.rings), 50, 70, 52, C.ink, 800);
+        text(ctx, 'rings', 50, 92, 14, C.mute, 600);
+        text(ctx, '✖'.repeat(st.misses) + '·'.repeat(Math.max(0, 3 - st.misses)), w - 40, 70, 26, C.bad, 800);
+        text(ctx, st.msg, w / 2, h - 18, 17, C.ink, 700);
+        if (st.last) text(ctx, `${Math.round(st.last.power)} W`, x + 70, py + 6, 18, C.mute, 700, 'left');
+        drawGauge(ctx, w, h, g.n);
+      },
+      hud: () => `${st.rings} rings · target ${st.target ? Math.round(st.target) + ' W' : 'warming up'}`,
+      final: () => st.rings,
+      summary: () => st.target ? `Finished at a ${Math.round(st.target / 1.07)} W bell, up from ${Math.round(0.92 * (st.warm[0].power + st.warm[1].power) / 2)} W.` : 'Didn’t finish the warm-up.',
+    };
+  },
+
+  drag(g, W, H) {
+    const DIST = 1500;   // cm of cable pulled out
+    const st = { light: 0, green: null, pen: 0, travel: 0, lastCm: null, trace: [], done: null, jump: false };
+    const ghostMe = bestRun(gameRuns, 'drag', g.ex, g.knob), ghostHer = bestRun(partner && partner.games || [], 'drag', g.ex, g.knob);
+    const at = (run, t) => { if (!run || !run.trace) return 0; const tr = run.trace; for (let i = 1; i < tr.length; i++) if (tr[i][0] >= t) { const a = tr[i - 1], b = tr[i]; return a[1] + (b[1] - a[1]) * (t - a[0]) / Math.max(1e-6, b[0] - a[0]); } return 1; };
+    const api = {
+      finished: false,
+      begin() { st.lightT = 0; },
+      update(dt, now) {
+        st.lightT += dt;
+        if (st.green == null) {
+          const l = Math.floor(st.lightT / 0.6); if (l !== st.light && l <= 3) { st.light = l; beep(l < 3 ? 700 : 1100, 120); }
+          if (g.n > 0.4 && !st.jump) { st.jump = true; st.pen = 1; beep(160, 400); }
+          if (st.lightT >= 1.8) { st.green = now; st.lastCm = g.cm; say('Go!', true); }
+          return;
+        }
+        if (st.done != null) return;
+        const t = (now - st.green) / 1000 + st.pen;
+        if (st.lastCm != null && g.cm > st.lastCm) st.travel += g.cm - st.lastCm;
+        st.lastCm = g.cm;
+        const f = Math.min(1, st.travel / DIST);
+        if (!st.trace.length || t - st.trace[st.trace.length - 1][0] >= 0.25) st.trace.push([+t.toFixed(2), +f.toFixed(4)]);
+        if (f >= 1) { st.done = t; st.trace.push([+t.toFixed(2), 1]); api.finished = true; beep(1500, 400); setTimeout(() => g.over = true, 1500); }
+        if (t > 240) g.over = true;
+      },
+      draw(ctx, w, h, now) {
+        ctx.fillStyle = '#1A1A1A'; ctx.fillRect(0, 0, w, h);
+        const t = st.green != null ? (st.done ?? ((now - st.green) / 1000 + st.pen)) : 0;
+        const lanes = [{ name: g.practice ? 'You (practice)' : 'You', f: Math.min(1, st.travel / DIST), col: C.acc, car: '🏎️' }];
+        if (ghostMe) lanes.push({ name: `Your best ${ghostMe.score.toFixed(1)} s`, f: at(ghostMe, t), col: '#7A7A7A', car: '👻' });
+        if (ghostHer) lanes.push({ name: `${partnerName()} ${ghostHer.score.toFixed(1)} s`, f: at(ghostHer, t), col: C.blue, car: '🚙' });
+        const top = 150, lh = Math.min(110, (h - 200) / lanes.length), x0 = 30, x1 = w - 60;
+        ctx.fillStyle = '#EEE'; for (let i = 0; i < 10; i++) { ctx.fillStyle = i % 2 ? '#EEE' : '#222'; ctx.fillRect(x1 + 10, top + i * (lh * lanes.length / 10), 12, lh * lanes.length / 10); }
+        lanes.forEach((L, i) => {
+          const y = top + i * lh;
+          ctx.fillStyle = '#262626'; ctx.fillRect(0, y + 4, w, lh - 8);
+          ctx.fillStyle = L.col; ctx.fillRect(x0, y + lh - 14, (x1 - x0) * L.f, 4);
+          ctx.save(); ctx.translate(x0 + (x1 - x0) * L.f, 0); ctx.scale(-1, 1); text(ctx, L.car, 0, y + lh / 2 + 14, 40); ctx.restore();
+          text(ctx, L.name, x0, y + 24, 14, L.col, 700, 'left');
+        });
+        if (st.green == null) {
+          const cols = [0, 1, 2].map(i => i < st.light ? '#FFB020' : '#3A3A3A');
+          cols.forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(w / 2 - 60 + i * 60, 80, 20, 0, Math.PI * 2); ctx.fill(); });
+          text(ctx, st.jump ? 'JUMP START  +1.0 s' : 'Hold still… go on green', w / 2, 130, 20, st.jump ? C.bad : C.ink, 800);
+        } else {
+          text(ctx, t.toFixed(2) + ' s', w / 2, 70, 48, st.done != null ? C.good : C.ink, 800);
+          text(ctx, `${(st.travel / 100).toFixed(1)} / ${DIST / 100} m`, w / 2, 100, 16, C.mute, 700);
+          if (st.green && now - st.green < 600) { ctx.fillStyle = C.good; ctx.beginPath(); ctx.arc(w / 2, 130, 16, 0, Math.PI * 2); ctx.fill(); }
+        }
+        drawGauge(ctx, w, h, g.n);
+      },
+      hud: () => `${(st.travel / 100).toFixed(1)} m of ${DIST / 100} m`,
+      final: () => st.done ?? 999,
+      trace: () => st.trace,
+      summary: () => st.done != null ? `${DIST / 100} m of cable at ${g.knob ?? '–'} lb${st.pen ? ', including a 1 s jump-start penalty' : ''}.` : 'Didn’t finish — no time recorded.',
+    };
+    return api;
+  },
+
+  beat(g, W, H) {
+    const DUR = 60, st = { notes: [], next: 1.5, period: 2.0, count: 0, score: 0, combo: 0, best: 0, judge: '', judgeT: 0, perfect: 0, great: 0, good: 0, miss: 0 };
+    return {
+      update(dt) {
+        if (g.t >= DUR + 1) { g.over = true; return; }
+        while (st.next < Math.min(DUR, g.t + 3)) { st.notes.push({ t: st.next, hit: null }); st.count++; if (st.count % 8 === 0) st.period = Math.max(1.15, st.period * 0.9); st.next += st.period; }
+        st.notes.forEach(n => { if (!n.clicked && g.t >= n.t) { n.clicked = true; beep(520, 40); } if (!n.hit && g.t - n.t > 0.4) { n.hit = 'miss'; st.miss++; st.combo = 0; st.judge = 'Miss'; st.judgeT = 0.6; } });
+        st.judgeT -= dt;
+      },
+      onCross(now) {
+        const t = (now - g.t0) / 1000;
+        let best = null; st.notes.forEach(n => { if (!n.hit && Math.abs(n.t - t) < 0.4 && (!best || Math.abs(n.t - t) < Math.abs(best.t - t))) best = n; });
+        if (!best) return;
+        const d = Math.abs(best.t - t), mult = 1 + Math.min(3, Math.floor(st.combo / 8));
+        if (d < 0.12) { best.hit = 'perfect'; st.perfect++; st.score += 100 * mult; st.judge = 'PERFECT'; beep(1320, 70); }
+        else if (d < 0.22) { best.hit = 'great'; st.great++; st.score += 60 * mult; st.judge = 'Great'; beep(1100, 60); }
+        else { best.hit = 'good'; st.good++; st.score += 30 * mult; st.judge = best.t > t ? 'Early' : 'Late'; beep(880, 50); }
+        st.combo++; st.best = Math.max(st.best, st.combo); st.judgeT = 0.6;
+      },
+      draw(ctx, w, h) {
+        ctx.fillStyle = '#16131C'; ctx.fillRect(0, 0, w, h);
+        const lx = w / 2, hitY = h - 120, pxs = (h - 260) / 2.5;
+        ctx.fillStyle = '#221E2C'; ctx.fillRect(lx - 60, 0, 120, h);
+        ctx.fillStyle = '#FF7A2F'; ctx.fillRect(lx - 70, hitY - 3, 140, 6);
+        st.notes.forEach(n => { const y = hitY - (n.t - g.t) * pxs; if (y < -30 || y > h + 30) return;
+          ctx.fillStyle = n.hit === 'miss' ? '#5A2A2A' : n.hit ? '#3E8C60' : '#C9B8FF'; ctx.beginPath(); ctx.roundRect(lx - 50, y - 12, 100, 24, 12); ctx.fill(); });
+        const bx = 30, bh = h - 200; ctx.fillStyle = '#2A2A2A'; ctx.fillRect(bx, 100, 24, bh);
+        ctx.fillStyle = g.n >= 0.75 ? C.good : C.acc; ctx.fillRect(bx, 100 + bh * (1 - Math.min(1, g.n)), 24, bh * Math.min(1, g.n));
+        ctx.fillStyle = '#FFF'; ctx.fillRect(bx - 6, 100 + bh * 0.25, 36, 3); text(ctx, 'hit', bx + 12, 92 + bh * 0.25, 11, C.mute, 700);
+        text(ctx, String(st.score), w / 2, 60, 44, C.ink, 800);
+        const mult = 1 + Math.min(3, Math.floor(st.combo / 8));
+        text(ctx, `combo ${st.combo}${mult > 1 ? ' · x' + mult : ''}`, w / 2, 88, 16, mult > 1 ? C.acc : C.mute, 700);
+        if (st.judgeT > 0) text(ctx, st.judge, w / 2, hitY + 60, 30, st.judge === 'PERFECT' ? '#FFC850' : st.judge === 'Miss' ? C.bad : C.ink, 800);
+        text(ctx, `${Math.max(0, Math.ceil(DUR - g.t))} s`, w - 24, 34, 18, C.mute, 700, 'right');
+        text(ctx, `${(60 / st.period).toFixed(0)} bpm`, w - 24, 58, 14, C.mute, 700, 'right');
+      },
+      hud: () => `${st.score} pts · combo ${st.combo}`,
+      final: () => st.score,
+      summary: () => `${st.perfect} perfect, ${st.great} great, ${st.good} good, ${st.miss} missed · longest combo ${st.best}.`,
+    };
+  },
+
+  laser(g, W, H) {
+    const DUR = 50, ph = Math.random() * 6, st = { score: 0, lock: 0, in: 0, c: 0.5, half: 0.1 };
+    return {
+      update(dt) {
+        if (g.t >= DUR) { g.over = true; return; }
+        const t = g.t;
+        st.c = 0.5 + 0.26 * Math.sin(t * 0.55 + ph) + 0.1 * Math.sin(t * 1.3 + ph * 2);
+        st.half = 0.11 - 0.05 * t / DUR;
+        const inside = Math.abs(g.n - st.c) <= st.half;
+        if (inside) { st.lock += dt; st.in += dt; const mult = st.lock > 6 ? 3 : st.lock > 3 ? 2 : 1; st.score += dt * 10 * mult; } else st.lock = 0;
+      },
+      draw(ctx, w, h) {
+        ctx.fillStyle = '#0F1416'; ctx.fillRect(0, 0, w, h);
+        const y = v => h - 40 - v * (h - 120);
+        const inside = Math.abs(g.n - st.c) <= st.half;
+        const top = y(st.c + st.half), bot = y(st.c - st.half);
+        const grad = ctx.createLinearGradient(0, top, 0, bot); grad.addColorStop(0, 'rgba(255,60,60,.15)'); grad.addColorStop(0.5, inside ? 'rgba(91,214,138,.55)' : 'rgba(255,60,60,.45)'); grad.addColorStop(1, 'rgba(255,60,60,.15)');
+        ctx.fillStyle = grad; ctx.fillRect(0, top, w, bot - top);
+        ctx.strokeStyle = inside ? C.good : '#FF4040'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(w, top); ctx.moveTo(0, bot); ctx.lineTo(w, bot); ctx.stroke();
+        const cy = y(Math.min(1.05, g.n));
+        ctx.fillStyle = inside ? C.good : C.acc; ctx.beginPath(); ctx.arc(w * 0.5, cy, 16, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.beginPath(); ctx.moveTo(w * 0.5 - 40, cy); ctx.lineTo(w * 0.5 + 40, cy); ctx.stroke();
+        const mult = st.lock > 6 ? 3 : st.lock > 3 ? 2 : 1;
+        text(ctx, String(Math.round(st.score)), w / 2, 60, 44, C.ink, 800);
+        text(ctx, inside ? `LOCKED${mult > 1 ? ' · x' + mult : ''}` : 'find the band', w / 2, 88, 16, inside ? C.good : C.mute, 800);
+        text(ctx, `${Math.max(0, Math.ceil(DUR - g.t))} s`, w - 24, 34, 18, C.mute, 700, 'right');
+        drawGauge(ctx, w, h, g.n);
+      },
+      hud: () => `${Math.round(st.score)} pts · ${Math.round(st.in / Math.max(1, g.t) * 100)}% locked`,
+      final: () => Math.round(st.score),
+      summary: () => `Locked on ${Math.round(st.in / DUR * 100)}% of the time.`,
+    };
+  },
+};
 
 /* ---- boot ---- */
 if (session && session.sets.length) toast('Resumed your unfinished session');
