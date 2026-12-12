@@ -195,7 +195,7 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
       <div class="grid2"><div class="stat"><span class="k">Volume</span><span id="sumVol" class="v"></span><span class="mute" style="font-size:12px">lb × reps</span></div><div class="stat"><span class="k">Strength Score</span><span id="sumScore" class="v"></span><span id="sumScoreD" class="mute" style="font-size:12px"></span></div></div>
       <div id="sumPRs" class="hidden" style="display:flex;flex-direction:column;gap:6px"></div>
       <div class="card"><table id="sumTable"></table></div>
-      <div class="card">
+      <div class="card" id="feelCard">
         <label>How it felt (effort 1–10, notes)<input id="sumFeel" placeholder="e.g. 7/10, left shoulder tight on face pulls"></label>
         <button id="btnSaveFeel" class="small">Save note</button>
       </div>
@@ -204,6 +204,7 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
         <span class="mute">For Claude or Muse. Share sends it to the Drive app (pick your Workout App folder).</span>
         <pre id="sumBrief"></pre>
         <div class="grid2"><button id="btnCopyBrief" class="primary">Copy brief</button><button id="btnShareBrief">Share to Drive…</button></div>
+        <button id="btnSendMine2">Send my progress to my partner…</button>
       </div>
     </div>
   </section>
@@ -229,6 +230,8 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
   <!-- ===== HISTORY ===== -->
   <section id="v-history" class="view hidden">
     <div class="wrap" style="padding:0">
+      <div id="pWho" class="grid2 hidden"><button data-w="me" class="primary">Me</button><button data-w="partner">Partner</button></div>
+      <div id="pWhoNote" class="mute hidden" style="font-size:13px"></div>
       <div class="card">
         <div class="row" style="justify-content:space-between;align-items:baseline"><h2>Strength Score</h2><span id="pScoreD" class="mute"></span></div>
         <div class="huge" id="pScore">–</div>
@@ -257,7 +260,14 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
         <div id="hNote" class="mute" style="font-size:14px"></div>
       </div>
       <div class="card"><table id="hTable"></table></div>
-      <div class="card">
+      <div class="card" id="shareCard">
+        <h2>Share with your partner</h2>
+        <span class="mute">Send your progress file to her (Drive, Messages, email), and load hers here. You each see the other's Strength Score, PRs, streak and sessions. Nothing goes to a server; load a newer file any time to update.</span>
+        <div class="grid2"><button id="btnSendMine" class="primary">Send my progress…</button><label style="justify-content:center;border:1px solid #3A3A3A;border-radius:12px;min-height:48px;align-items:center;display:flex;font-weight:600">Load partner's file<input id="partnerFile" type="file" accept=".json,application/json" style="display:none"></label></div>
+        <div id="partnerInfo" class="mute" style="font-size:13px"></div>
+        <button id="btnRemovePartner" class="small hidden">Remove partner's data</button>
+      </div>
+      <div class="card" id="exportCard">
         <h2>Export everything</h2>
         <span class="mute">reps.csv (every rep) and sessions.csv (one row per session). Share to Drive to keep a backup.</span>
         <div class="grid2"><button id="btnShareCsv" class="primary">Share CSVs…</button><button id="btnDlCsv">Download CSVs</button></div>
@@ -275,6 +285,7 @@ pre{margin:0;white-space:pre-wrap;background:#111;border:1px solid var(--line);b
         <label>Spoken coaching<select id="sVoice"><option value="every">After every rep</option><option value="cues">Only when off target</option><option value="off">Off</option></select></label>
         <label>Beeps<select id="sBeep"><option value="on">On</option><option value="off">Off</option></select></label>
         <label>Cable scale (cm per count)<input id="sCm" type="number" step="0.001" inputmode="decimal"></label>
+        <label>Your name (shown to your partner)<input id="sName" placeholder="e.g. Tim"></label>
         <label>Weekly workout target<input id="sTarget" type="number" min="1" max="14" inputmode="numeric"></label>
         <label>Units for speed<select id="sUnits"><option value="ms">m/s</option><option value="fts">ft/s</option></select></label>
         <button id="btnSaveSettings" class="primary">Save</button>
@@ -774,14 +785,18 @@ function achievements(sessions) {
 
 /* ================= APP ================= */
 const $ = id => document.getElementById(id);
-const LS = { sessions: 'repledger.sessions.v1', settings: 'repledger.settings.v1', plan: 'repledger.plan.v1', current: 'repledger.current.v1' };
+const LS = { sessions: 'repledger.sessions.v1', settings: 'repledger.settings.v1', plan: 'repledger.plan.v1', current: 'repledger.current.v1', partner: 'repledger.partner.v1' };
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Storage full — export and back up your history'); } };
 
-const S = Object.assign({ pause: 2.5, voice: 'every', beep: 'on', cm: 0.905, units: 'ms', target: 3, recovery: false }, load(LS.settings, {}));
+const S = Object.assign({ pause: 2.5, voice: 'every', beep: 'on', cm: 0.905, units: 'ms', target: 3, recovery: false, name: '' }, load(LS.settings, {}));
 let sessions = load(LS.sessions, []);
 let plan = load(LS.plan, null);          // {name, why, sets:[...], idx}
 let session = load(LS.current, null);    // in-progress session
+let partner = load(LS.partner, null);    // {name, updated, sessions} — read-only copy of your partner's history
+let who = 'me';                          // whose progress the Progress tab shows
+const mySession = () => session, mySessions = () => sessions;
+const partnerName = () => (partner && partner.name) || 'Partner';
 let dev = null, chars = {}, tracker = null, curLbs = null, connected = false;
 let mode = 'setup';                       // setup | live | rest
 let curSet = null, restTimer = null, pauseTimer = null, wakeLock = null, t0 = performance.now();
@@ -803,7 +818,7 @@ function say(text, force) {
 }
 
 /* ---- navigation ---- */
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { if (b.dataset.v === 'summary' && viewingPartner) { viewingPartner = false; viewing = null; } show(b.dataset.v); });
 function show(v) {
   document.querySelectorAll('.view').forEach(x => x.classList.add('hidden'));
   $('v-' + v).classList.remove('hidden');
@@ -1050,7 +1065,7 @@ function endSession() {
   sessions.push(session); save(LS.sessions, sessions);
   const done = session; session = null; persist();
   if (plan && !nextPlannedSet()) { plan = null; save(LS.plan, null); }
-  refreshSetup(); viewing = done.id; show('summary'); say('Session saved.');
+  refreshSetup(); viewing = done.id; viewingPartner = false; show('summary'); say('Session saved.');
 }
 function persist() { save(LS.current, session); }
 
@@ -1087,11 +1102,18 @@ function trendLine(sess) {
   const d = (cur.mean - old.mean) / old.mean;
   return `Trend: ${prettyEx(ex)} mean speed ${cur.mean.toFixed(2)} m/s vs ${old.mean.toFixed(2)} over the previous ${prev.length} session(s) (${d >= 0 ? '+' : ''}${Math.round(d * 100)}%).`;
 }
+function summarySource() {
+  if (partner && viewingPartner && partner.sessions.some(s => s.id === viewing)) return { list: partner.sessions, mine: false };
+  return { list: sessions, mine: true };
+}
+let viewingPartner = false;
 function renderSummary() {
+  const src = summarySource(), sessions = src.list, session = src.mine ? mySession() : null;
+  $('feelCard').classList.toggle('hidden', !src.mine); $('btnSendMine2').classList.toggle('hidden', !src.mine);
   const sess = sessions.find(s => s.id === viewing) || sessions[sessions.length - 1] || session;
   if (!sess) { $('sumTitle').textContent = 'No sessions yet'; $('sumSub').textContent = 'Finish a set and end the session to see it here.'; $('sumBrief').textContent = ''; $('sumTable').innerHTML = ''; ['sumReps', 'sumWork', 'sumPow'].forEach(i => $(i).textContent = '–'); return; }
   const all = sess.sets.flatMap(s => s.reps), st = setStats(all);
-  $('sumTitle').textContent = sess.plan || 'Session';
+  $('sumTitle').textContent = (src.mine ? '' : partnerName() + ' · ') + (sess.plan || 'Session');
   $('sumSub').textContent = new Date(sess.date).toLocaleString() + (sess === session ? ' · in progress' : '');
   $('sumReps').textContent = st.n || 0;
   $('sumWork').textContent = st.n ? (st.work / 1000).toFixed(1) + ' kJ' : '–';
@@ -1112,7 +1134,7 @@ function renderSummary() {
   $('sumFeel').value = sess.feel || '';
   $('sumBrief').textContent = buildBrief(sess, trendFor(sess));
 }
-$('btnSaveFeel').onclick = () => { const sess = sessions.find(s => s.id === viewing) || sessions[sessions.length - 1] || session; if (!sess) return; sess.feel = $('sumFeel').value.trim(); save(LS.sessions, sessions); persist(); renderSummary(); toast('Saved'); };
+$('btnSaveFeel').onclick = () => { if (viewingPartner) return; const sess = sessions.find(s => s.id === viewing) || sessions[sessions.length - 1] || session; if (!sess) return; sess.feel = $('sumFeel').value.trim(); save(LS.sessions, sessions); persist(); renderSummary(); toast('Saved'); };
 $('btnCopyBrief').onclick = () => copy($('sumBrief').textContent, 'Brief copied — paste it into Claude or Muse');
 $('btnShareBrief').onclick = () => { const sess = sessions.find(s => s.id === viewing) || sessions[sessions.length - 1]; if (!sess) return; shareFiles([[`brief-${sess.date.slice(0, 10)}-${sess.id}.md`, $('sumBrief').textContent, 'text/markdown']], 'Session Brief'); };
 
@@ -1142,6 +1164,7 @@ function checkPlan() {
 
 /* ---- history ---- */
 function renderProgress() {
+  const sessions = who === 'partner' && partner ? partner.sessions : mySessions(), session = who === 'partner' ? null : mySession();
   const sc = strengthScore(sessions), hist = strengthHistory(sessions);
   $('pScore').textContent = sc.total || '–';
   $('pUp').textContent = sc.regions.upper || '–'; $('pLo').textContent = sc.regions.lower || '–'; $('pCo').textContent = sc.regions.core || '–';
@@ -1163,8 +1186,45 @@ function renderProgress() {
   $('pAchN').textContent = `${ach.list.filter(a => a.got).length} of ${ach.list.length} · ${Math.round(ach.vol).toLocaleString()} lb lifted`;
   $('pAch').innerHTML = ach.list.map(a => `<span class="badge ${a.got ? 'got' : ''}">${a.got ? '✓ ' : ''}${a.name}</span>`).join('');
 }
+/* ---- partner sharing (file-based, no server) ---- */
+function renderWho() {
+  const has = !!(partner && partner.sessions);
+  if (!has) who = 'me';
+  $('pWho').classList.toggle('hidden', !has);
+  $('pWho').querySelector('[data-w=me]').textContent = S.name || 'Me';
+  $('pWho').querySelector('[data-w=partner]').textContent = partnerName();
+  $('pWho').querySelectorAll('button').forEach(b => b.classList.toggle('primary', b.dataset.w === who));
+  const age = has ? Math.round((Date.now() - new Date(partner.updated).getTime()) / 36e5) : 0;
+  $('pWhoNote').classList.toggle('hidden', who !== 'partner');
+  $('pWhoNote').textContent = has ? `${partnerName()}'s progress as of ${new Date(partner.updated).toLocaleString()}${age >= 48 ? ' — ask her to send a newer file' : ''}` : '';
+  $('shareCard').classList.toggle('hidden', who === 'partner'); $('exportCard').classList.toggle('hidden', who === 'partner');
+  $('partnerInfo').textContent = has ? `Loaded: ${partnerName()} · ${partner.sessions.length} sessions · updated ${new Date(partner.updated).toLocaleString()}` : 'No partner file loaded yet.';
+  $('btnRemovePartner').classList.toggle('hidden', !has);
+}
+$('pWho').querySelectorAll('button').forEach(b => b.onclick = () => { who = b.dataset.w; renderHistory(); window.scrollTo(0, 0); });
+function sendMine() {
+  if (!S.name) { toast('Add your name in Settings first, so she knows whose file it is'); show('settings'); return; }
+  const data = { schema: 'rep-ledger.share/v1', name: S.name, updated: new Date().toISOString(), sessions };
+  const slug = S.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  shareFiles([[`rep-ledger-${slug}.json`, JSON.stringify(data), 'application/json']], `${S.name}'s workout progress`);
+}
+$('btnSendMine').onclick = sendMine; $('btnSendMine2').onclick = sendMine;
+$('partnerFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d.schema !== 'rep-ledger.share/v1' || !Array.isArray(d.sessions)) throw new Error('not a share file');
+    if (S.name && d.name && d.name.toLowerCase() === S.name.toLowerCase()) return toast("That's your own file — load hers instead");
+    if (partner && partner.updated && d.updated < partner.updated) return toast('That file is older than the one already loaded');
+    partner = { name: d.name || 'Partner', updated: d.updated || new Date().toISOString(), sessions: d.sessions };
+    save(LS.partner, partner); who = 'partner'; renderHistory(); toast(`Loaded ${partner.name}'s progress — ${partner.sessions.length} sessions`);
+  } catch { toast("That isn't a Rep Ledger progress file"); }
+};
+$('btnRemovePartner').onclick = () => { if (!partner) return; if (!$('btnRemovePartner').dataset.arm) { $('btnRemovePartner').dataset.arm = 1; $('btnRemovePartner').textContent = 'Tap again to remove'; setTimeout(() => { delete $('btnRemovePartner').dataset.arm; $('btnRemovePartner').textContent = "Remove partner's data"; }, 4000); return; } partner = null; save(LS.partner, null); who = 'me'; delete $('btnRemovePartner').dataset.arm; $('btnRemovePartner').textContent = "Remove partner's data"; renderHistory(); toast('Removed'); };
 function renderHistory() {
+  renderWho();
   renderProgress();
+  const sessions = who === 'partner' && partner ? partner.sessions : mySessions();
   $('hCount').textContent = `${sessions.length} session${sessions.length === 1 ? '' : 's'}`;
   const ex = [...new Set(sessions.flatMap(s => s.sets.map(x => x.exercise)))];
   const sel = $('hEx'), cur = sel.value;
@@ -1183,7 +1243,7 @@ function renderHistory() {
     const st = setStats(s.sets.flatMap(x => x.reps));
     return `<tr><td>${new Date(s.date).toLocaleDateString()}</td><td style="text-align:left">${s.plan || prettyEx(s.sets[0] && s.sets[0].exercise)}</td><td>${st.n}</td><td>${st.n ? (st.work / 1000).toFixed(1) + ' kJ' : '–'}</td><td><button class="small" data-open="${s.id}">Open</button></td></tr>`;
   }).join('');
-  $('hTable').querySelectorAll('[data-open]').forEach(b => b.onclick = () => { viewing = b.dataset.open; show('summary'); });
+  $('hTable').querySelectorAll('[data-open]').forEach(b => b.onclick = () => { viewing = b.dataset.open; viewingPartner = who === 'partner'; show('summary'); });
 }
 $('hEx').onchange = renderHistory;
 function csvs() {
@@ -1215,10 +1275,10 @@ async function shareFiles(list, title) {
 }
 
 /* ---- settings + raw log ---- */
-function fillSettings() { $('sTarget').value = S.target; $('sPause').value = S.pause; $('sVoice').value = S.voice; $('sBeep').value = S.beep; $('sCm').value = S.cm; $('sUnits').value = S.units; }
+function fillSettings() { $('sName').value = S.name || ''; $('sTarget').value = S.target; $('sPause').value = S.pause; $('sVoice').value = S.voice; $('sBeep').value = S.beep; $('sCm').value = S.cm; $('sUnits').value = S.units; }
 $('btnSaveSettings').onclick = () => {
   S.pause = parseFloat($('sPause').value) || 0; S.voice = $('sVoice').value; S.beep = $('sBeep').value;
-  S.cm = parseFloat($('sCm').value) || 0.905; S.units = $('sUnits').value; S.target = Math.max(1, parseInt($('sTarget').value) || 3); save(LS.settings, S);
+  S.cm = parseFloat($('sCm').value) || 0.905; S.units = $('sUnits').value; S.target = Math.max(1, parseInt($('sTarget').value) || 3); S.name = $('sName').value.trim(); save(LS.settings, S);
   if (tracker) tracker.cm = S.cm; toast('Settings saved'); refreshSetup();
 };
 $('btnRawToggle').onclick = () => { raw = raw ? null : ['t_sec,channel,hex']; $('btnRawToggle').textContent = raw ? 'Stop raw log' : 'Start raw log'; toast(raw ? 'Recording packets' : 'Stopped'); };
